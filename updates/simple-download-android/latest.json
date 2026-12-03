@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "appId": "simple-download-android",
   "channel": "stable",
-  "version": "2.3.64",
-  "versionCode": 64,
-  "downloadUrl": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-android-v2.3.64/SimpleDownload-2.3.64-Android.apk",
-  "releasePageUrl": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-android-v2.3.64",
-  "size": 43238600,
-  "sha256": "b89a638e10d39881216a6d08abfa349d5b82c9beb03f134b45cde016a43def91",
-  "publishedAtUtc": "2026-11-21T19:10:00Z",
-  "notes": "一加 Ace 5 Pro（Android 16）支持下载实况动图，可在系统相册中播放。"
+  "version": "2.3.65",
+  "versionCode": 65,
+  "downloadUrl": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-android-v2.3.65/SimpleDownload-2.3.65-Android.apk",
+  "releasePageUrl": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-android-v2.3.65",
+  "size": 43238276,
+  "sha256": "239dca0c6c4fbc25cca9ae208e91971c56347573c4020ad4b0fb8f4b55f584e1",
+  "publishedAtUtc": "2026-12-03T11:11:42Z",
+  "notes": "一加各系列机型检测到一加或欧加系统相册后，可选择「实况动图」，将图片和动态片段保存为一个 JPG。播放效果取决于相册版本。"
 }
