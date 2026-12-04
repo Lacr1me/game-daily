@@ -20,7 +20,7 @@
         },
         {
           "h": "无遮挡桌面截图",
-          "p": "开启窗口吸附和无遮挡窗口截图后，单击桌面壁纸可排除独立浮窗。按空格截取整个显示器。"
+          "p": "开启窗口吸附和无遮挡窗口截图后，单击桌面壁纸可排除独立浮窗。框选整屏且未添加标注时，使用移动工具单击壁纸或窗口可重新选中目标。按空格可截取整个显示器。"
         }
       ],
       "tags": [
@@ -29,18 +29,18 @@
         "长截图",
         "便携版"
       ],
-      "version": "0.1.22 预览版",
+      "version": "0.1.22 预览版 2",
       "updatedAt": "2026-12-04",
       "links": [
         {
           "kind": "download",
           "label": "下载便携版 ZIP（73.6 MiB）",
-          "href": "https://github.com/Lacr1me/springhues-releases/releases/download/hotshot-windows-v0.1.22-preview.20261204/Hotshot-Prototype-Win11-x64.zip"
+          "href": "https://github.com/Lacr1me/springhues-releases/releases/download/hotshot-windows-v0.1.22-preview.20261204.2/Hotshot-Prototype-Win11-x64.zip"
         },
         {
           "kind": "visit",
           "label": "发布页与校验值",
-          "href": "https://github.com/Lacr1me/springhues-releases/releases/tag/hotshot-windows-v0.1.22-preview.20261204"
+          "href": "https://github.com/Lacr1me/springhues-releases/releases/tag/hotshot-windows-v0.1.22-preview.20261204.2"
         },
         {
           "kind": "source",
