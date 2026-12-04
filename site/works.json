@@ -8,6 +8,55 @@
   ],
   "works": [
     {
+      "slug": "hotshot",
+      "category": "software",
+      "name": "Hotshot",
+      "platform": "Windows 11 x64",
+      "intro": "Windows 截图与录屏工具，支持区域和窗口截图、图片标注、滚动长截图与屏幕录制。",
+      "details": [
+        {
+          "h": "便携使用",
+          "p": "完整解压 ZIP 后，运行 Hotshot.exe。默认捕获快捷键为 Ctrl+Shift+F9。"
+        },
+        {
+          "h": "无遮挡桌面截图",
+          "p": "开启窗口吸附和无遮挡窗口截图后，单击桌面壁纸可排除独立浮窗。按空格截取整个显示器。"
+        }
+      ],
+      "tags": [
+        "截图",
+        "录屏",
+        "长截图",
+        "便携版"
+      ],
+      "version": "0.1.22 预览版",
+      "updatedAt": "2026-12-04",
+      "links": [
+        {
+          "kind": "download",
+          "label": "下载便携版 ZIP（73.6 MiB）",
+          "href": "https://github.com/Lacr1me/springhues-releases/releases/download/hotshot-windows-v0.1.22-preview.20261204/Hotshot-Prototype-Win11-x64.zip"
+        },
+        {
+          "kind": "visit",
+          "label": "发布页与校验值",
+          "href": "https://github.com/Lacr1me/springhues-releases/releases/tag/hotshot-windows-v0.1.22-preview.20261204"
+        },
+        {
+          "kind": "source",
+          "label": "上游项目",
+          "href": "https://github.com/sebastienlevert/hotshot"
+        }
+      ],
+      "cover": {
+        "kind": "placeholder",
+        "label": "HOTSHOT"
+      },
+      "layout": {
+        "size": "m"
+      }
+    },
+    {
       "slug": "ai-desktop-starter",
       "category": "web",
       "name": "AI 桌面入门 · 离线教程合集",
