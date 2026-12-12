@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "appId": "simple-download-android",
   "channel": "stable",
-  "version": "2.3.65",
-  "versionCode": 65,
-  "downloadUrl": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-android-v2.3.65/SimpleDownload-2.3.65-Android.apk",
-  "releasePageUrl": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-android-v2.3.65",
-  "size": 43238276,
-  "sha256": "239dca0c6c4fbc25cca9ae208e91971c56347573c4020ad4b0fb8f4b55f584e1",
-  "publishedAtUtc": "2026-12-03T11:11:42Z",
-  "notes": "一加各系列机型检测到一加或欧加系统相册后，可选择「实况动图」，将图片和动态片段保存为一个 JPG。播放效果取决于相册版本。"
+  "version": "2.3.66",
+  "versionCode": 66,
+  "downloadUrl": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-android-v2.3.66/SimpleDownload-2.3.66-Android.apk",
+  "releasePageUrl": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-android-v2.3.66",
+  "size": 43168489,
+  "sha256": "98174703dc3ce738c7ee47c6e87f3665bd20f7093e7403860cfc89e64fea9be6",
+  "publishedAtUtc": "2026-12-12T16:38:30Z",
+  "notes": "可在「设置 → 下载」开启「实况图存为视频」，直接保存配对的原始 MP4。首页提交提示改为悬浮显示，解析按钮和链接计数平滑切换。优化批量排队、历史记录和收藏夹的处理速度。"
 }
