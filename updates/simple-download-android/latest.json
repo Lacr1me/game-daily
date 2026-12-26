@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "appId": "simple-download-android",
   "channel": "stable",
-  "version": "2.3.66",
-  "versionCode": 66,
-  "downloadUrl": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-android-v2.3.66/SimpleDownload-2.3.66-Android.apk",
-  "releasePageUrl": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-android-v2.3.66",
-  "size": 43168489,
-  "sha256": "98174703dc3ce738c7ee47c6e87f3665bd20f7093e7403860cfc89e64fea9be6",
-  "publishedAtUtc": "2026-12-12T16:38:30Z",
-  "notes": "可在「设置 → 下载」开启「实况图存为视频」，直接保存配对的原始 MP4。首页提交提示改为悬浮显示，解析按钮和链接计数平滑切换。优化批量排队、历史记录和收藏夹的处理速度。"
+  "version": "2.3.67",
+  "versionCode": 67,
+  "downloadUrl": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-android-v2.3.67/SimpleDownload-2.3.67-Android.apk",
+  "releasePageUrl": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-android-v2.3.67",
+  "size": 43520768,
+  "sha256": "8568e5f24b5d80863ddf2663c2f2043cc15a3b31c17fab6fa5889ce2b1c8f89a",
+  "publishedAtUtc": "2026-12-26T07:33:20Z",
+  "notes": "加快 X 公开链接解析，减少同帖多视频的重复请求，修复部分解析失败的问题，支持更多无声视频和连续粘贴的链接。首次打开 2.3.67 会播放一次彩蛋，点「设置 → 关于」里的版本号可以重播。"
 }
