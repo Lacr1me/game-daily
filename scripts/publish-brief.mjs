@@ -1,5 +1,4 @@
-import { publishChannel } from './publish-channel.mjs';
-const runId=process.argv.find(arg=>arg.startsWith('--run-id='))?.slice(9);
-const date=process.argv.find(arg=>arg.startsWith('--date='))?.slice(7);
-const result=await publishChannel({channel:'game',runId,...(date ? {date} : {})});
+import { parsePublishArgs, publishChannel } from './publish-channel.mjs';
+const options = parsePublishArgs(process.argv.slice(2));
+const result = await publishChannel({ channel: 'game', ...options });
 console.log(JSON.stringify(result,null,2));
