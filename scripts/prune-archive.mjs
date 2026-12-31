@@ -1,5 +1,5 @@
 // 归档保留窗口：每个频道只保留最近 N 期（默认 7）。
-// 默认 dry-run，只打印将要移除的内容；加 --apply 才执行。
+// 默认预览两个频道，执行时须显式指定频道。
 // 只处理受 git 跟踪的文件（git rm，可从历史恢复）；未跟踪文件一律不动。
 // 索引只做“过滤条目”，字段结构、排序与发布脚本写入的格式一致（JSON 缩进 2 空格 + 换行）。
 import { execFileSync, spawnSync } from "node:child_process";
@@ -19,6 +19,7 @@ const ALLOWED_PREFIXES = ["data/", "downloads/", `${ASSET_DIR}/`];
 
 export function parseArgs(argv) {
   const options = { apply: false, keep: DEFAULT_KEEP, channel: "both" };
+  let explicitChannel = false;
   for (const arg of argv) {
     if (arg === "--apply") options.apply = true;
     else if (arg.startsWith("--keep=")) {
@@ -26,10 +27,13 @@ export function parseArgs(argv) {
       if (!Number.isInteger(keep) || keep < 1) throw new Error("--keep 必须是不小于 1 的整数");
       options.keep = keep;
     } else if (arg.startsWith("--channel=")) {
+      if (explicitChannel) throw new Error("重复的 --channel，无法确认清理范围");
+      explicitChannel = true;
       options.channel = arg.slice(10);
       if (!["game", "minsheng", "both"].includes(options.channel)) throw new Error("--channel 只能是 game、minsheng 或 both");
     } else throw new Error(`未知参数：${arg}\n用法：node scripts/prune-archive.mjs [--apply] [--keep=7] [--channel=game|minsheng|both]`);
   }
+  if (options.apply && !explicitChannel) throw new Error("执行 --apply 须显式指定 --channel=game|minsheng|both");
   return options;
 }
 
@@ -54,32 +58,45 @@ async function readJsonIfPresent(file) {
 
 async function pendingRefs(root) {
   const refs = new Set();
+  const pendingRoot = path.join(root, "data", ".pending");
   const walk = async (dir) => {
     let entries = [];
-    try { entries = await readdir(dir, { withFileTypes: true }); } catch (error) { if (error.code === "ENOENT") return; throw error; }
+    try { entries = await readdir(dir, { withFileTypes: true }); } catch (error) { if (dir === pendingRoot && error.code === "ENOENT") return; throw error; }
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) await walk(full);
       else if (entry.name.endsWith(".json")) {
-        try { collectAssetRefs(JSON.parse(await readFile(full, "utf8")), refs); } catch { /* 草稿损坏不影响清理判断 */ }
+        try { collectAssetRefs(JSON.parse(await readFile(full, "utf8")), refs); }
+        catch (error) { throw new Error(`无法核对草稿配图引用：${full}（${error.message}）`); }
       }
     }
   };
-  await walk(path.join(root, "data", ".pending"));
+  await walk(pendingRoot);
   return refs;
 }
 
-// 其它受跟踪文件（页面、脚本之外的站点文件）对配图的引用，也算保留集。
-function otherTrackedRefs(root) {
+// 保留站点已跟踪文件和未忽略的新文件所引用的配图，只排除本次移除的正文及派生产物等。
+function otherSiteRefs(root, removedBodies) {
   let out = "";
   try {
-    out = git(root, ["grep", "-I", "-h", "-o", "-E", "game-brief-assets/[A-Za-z0-9][A-Za-z0-9._-]*", "--", ".",
-      ":(exclude,glob)data/**/[0-9]*.json", ":(exclude)data/embedded.js", ":(exclude)downloads", `:(exclude)${ASSET_DIR}`,
+    out = git(root, ["grep", "--untracked", "-I", "-h", "-o", "-E", "game-brief-assets/[A-Za-z0-9][A-Za-z0-9._-]*", "--", ".",
+      ...removedBodies.map(file => `:(exclude)${file}`), ":(exclude)data/embedded.js", ":(exclude)downloads", `:(exclude)${ASSET_DIR}`,
       ":(exclude)dist", ":(exclude)scripts", ":(exclude)docs", ":(exclude)artifacts", ":(exclude).github", ":(exclude)AGENTS.md"]);
   } catch (error) {
     if (error.status !== 1) throw error; // 1 = 没有匹配
   }
   return new Set(out.split(/\r?\n/).filter(Boolean));
+}
+
+// 新期次可以尚未暂存，旧文件即便仍受 Git 跟踪也可能已从磁盘消失。
+async function missingRetainedFiles(root, channel, kept) {
+  const missing = [];
+  for (const edition of kept) {
+    for (const rel of [edition.file, `${CHANNELS[channel].pngDir}/${edition.date}.png`]) {
+      if ((await sizeOf(root, rel)) === null) missing.push(`保留期次 ${edition.date} 的文件缺失：${rel}（索引与文件不一致）`);
+    }
+  }
+  return missing;
 }
 
 // 读取并校验一个频道的索引，把期次分成保留 / 移除两组（取索引里按日期倒序的前 N 个日期，不假设连续）。
@@ -97,16 +114,10 @@ async function planChannel(root, channel, keep, tracked) {
   const kept = manifest.editions.filter((edition) => keepDates.has(edition.date));
   const removed = manifest.editions.filter((edition) => !keepDates.has(edition.date));
   const windowStart = [...keepDates].sort()[0];
-  const warnings = [];
+  const warnings = await missingRetainedFiles(root, channel, kept);
   const files = [];
   const untracked = [];
   const removedBodies = [];
-
-  for (const edition of kept) {
-    for (const rel of [edition.file, `${config.pngDir}/${edition.date}.png`]) {
-      if (!tracked.has(rel) && (await sizeOf(root, rel)) === null) warnings.push(`保留期次 ${edition.date} 的文件缺失：${rel}（索引与文件不一致）`);
-    }
-  }
 
   const targets = new Map(); // 日期 -> 来源说明
   for (const edition of removed) targets.set(edition.date, "索引条目");
@@ -153,9 +164,11 @@ export async function planPrune({ root = process.cwd(), keep = DEFAULT_KEEP, cha
     const retained = new Set();
     for (const edition of game.kept) {
       const brief = await readJsonIfPresent(abs(root, edition.file));
-      if (brief) collectAssetRefs(brief, retained);
+      if (!brief) throw new Error(`无法核对保留期次配图引用：${edition.file}`);
+      collectAssetRefs(brief, retained);
     }
-    const protectedRefs = new Set([...retained, ...otherTrackedRefs(root), ...(await pendingRefs(root))]);
+    const removedBodyPaths = plans.flatMap(plan => plan.files.filter(file => file.kind === "body").map(file => file.path));
+    const protectedRefs = new Set([...retained, ...otherSiteRefs(root, removedBodyPaths), ...(await pendingRefs(root))]);
     const removedRefs = new Set();
     for (const { brief } of game.removedBodies) collectAssetRefs(brief, removedRefs);
     const trackedAssets = [...tracked].filter((rel) => rel.startsWith(`${ASSET_DIR}/`));
@@ -185,7 +198,7 @@ export async function planPrune({ root = process.cwd(), keep = DEFAULT_KEEP, cha
     }
   }
 
-  const deletions = [...plans.flatMap((plan) => plan.files), ...(assets.delete.map((item) => ({ ...item, kind: "asset" }))), ...(assets.byName.map((item) => ({ ...item, kind: "asset-by-name" })))];
+  const deletions = [...plans.flatMap((plan) => plan.files), ...(assets.delete.map((item) => ({ ...item, kind: "asset" })))];
   for (const item of deletions) {
     if (!tracked.has(item.path) || !ALLOWED_PREFIXES.some((prefix) => item.path.startsWith(prefix))) throw new Error(`内部错误：拒绝删除未跟踪或范围外文件 ${item.path}`);
   }
@@ -211,7 +224,7 @@ export function renderReport(plan, { apply = false } = {}) {
     const { assets } = plan;
     lines.push("", `【game-brief-assets】`,
       `  被移除期次引用且不被保留期次/其它页面/草稿引用的受跟踪配图：${assets.delete.length} 个，${mb(sum(assets.delete))}`,
-      `  仅按文件名日期（早于窗口）判定的受跟踪配图：${assets.byName.length} 个，${mb(sum(assets.byName))}（单列，请核对）`);
+      `  仅按文件名日期（早于窗口）判定的受跟踪配图：${assets.byName.length} 个，${mb(sum(assets.byName))}（缺少旧期引用证明，全部保留）`);
     for (const item of assets.byName.slice(0, 20)) lines.push(`    · ${item.path}`);
     if (assets.byName.length > 20) lines.push(`    · …其余 ${assets.byName.length - 20} 个`);
     lines.push(`  与保留期次共用而保留的配图：${assets.shared.length} 个`,
@@ -241,6 +254,11 @@ function defaultRebuildEmbedded(root) {
 // 先改索引，再 git rm 文件：中途失败时只会留下“索引外残留”，下次运行会自动补清。
 export async function applyPrune(plan, { rebuildEmbedded = defaultRebuildEmbedded } = {}) {
   const { root } = plan;
+  // 写入前先复查全部选中频道，避免第二个频道缺文件时第一个频道已经被裁剪。
+  for (const item of plan.plans) {
+    const missing = await missingRetainedFiles(root, item.channel, item.kept);
+    if (missing.length) throw new Error(`拒绝裁剪：${missing.join("、")}`);
+  }
   for (const item of plan.plans) {
     if (!item.indexChanged) continue;
     const kept = new Set(item.kept.map((edition) => edition.date));
@@ -260,8 +278,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(renderReport(plan, options));
     if (options.apply && !plan.nothing) {
       await applyPrune(plan);
-      console.log("\n已完成清理：被删文件已进入 git 暂存区（git rm），索引已更新，data/embedded.js 已重新生成。请按路径精确提交。");
-    } else if (!options.apply && !plan.nothing) console.log("\n以上为预览。确认后加 --apply 执行。");
+      console.log("\n已完成清理：被删文件已进入 git 暂存区（git rm），按计划更新索引，涉及游戏正文或索引时已重新生成 data/embedded.js。请按路径精确提交。");
+    } else if (!options.apply && !plan.nothing) console.log("\n以上为预览。核对清单后使用相同的显式 --channel 再加 --apply 执行。");
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
