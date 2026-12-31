@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPlaywright } from './collect-steam-discovery.mjs';
+import { loadPlaywright } from './lib/browser-runtime.mjs';
 import { assertProductSource, parseProduct } from './collect-steam-product.mjs';
 
 test('product requests reject other products, domains, mutations and wrong region', () => {

@@ -2,12 +2,15 @@
 // 默认预览两个频道，执行时须显式指定频道。
 // 只处理受 git 跟踪的文件（git rm，可从历史恢复）；未跟踪文件一律不动。
 // 索引只做“过滤条目”，字段结构、排序与发布脚本写入的格式一致（JSON 缩进 2 空格 + 换行）。
-import { execFileSync, spawnSync } from "node:child_process";
-import { readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildEmbedded } from "./build-embedded.mjs";
+import { DEFAULT_KEEP } from "./lib/archive-policy.mjs";
+import { writeJsonAtomic } from "./lib/fs-atomic.mjs";
 
-export const DEFAULT_KEEP = 7;
+export { DEFAULT_KEEP };
 export const CHANNELS = Object.freeze({
   game: { label: "游戏日报", manifest: "data/index.json", dataDir: "data", pngDir: "downloads/game" },
   minsheng: { label: "民生日报", manifest: "data/minsheng/index.json", dataDir: "data/minsheng", pngDir: "downloads/minsheng" }
@@ -239,20 +242,8 @@ export function renderReport(plan, { apply = false } = {}) {
   return lines.join("\n");
 }
 
-async function writeManifest(root, rel, manifest) {
-  const target = abs(root, rel);
-  const temporary = `${target}.${process.pid}.prune`;
-  await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-  await rename(temporary, target);
-}
-
-function defaultRebuildEmbedded(root) {
-  const result = spawnSync(process.execPath, [path.join(root, "scripts", "build-embedded.mjs")], { cwd: root, stdio: "inherit" });
-  if (result.status !== 0) throw new Error("build-embedded.mjs 执行失败，请排查后手动重跑");
-}
-
 // 先改索引，再 git rm 文件：中途失败时只会留下“索引外残留”，下次运行会自动补清。
-export async function applyPrune(plan, { rebuildEmbedded = defaultRebuildEmbedded } = {}) {
+export async function applyPrune(plan, { rebuildEmbedded = buildEmbedded } = {}) {
   const { root } = plan;
   // 写入前先复查全部选中频道，避免第二个频道缺文件时第一个频道已经被裁剪。
   for (const item of plan.plans) {
@@ -262,7 +253,7 @@ export async function applyPrune(plan, { rebuildEmbedded = defaultRebuildEmbedde
   for (const item of plan.plans) {
     if (!item.indexChanged) continue;
     const kept = new Set(item.kept.map((edition) => edition.date));
-    await writeManifest(root, item.manifestPath, { ...item.manifest, editions: item.manifest.editions.filter((edition) => kept.has(edition.date)) });
+    await writeJsonAtomic(abs(root, item.manifestPath), { ...item.manifest, editions: item.manifest.editions.filter((edition) => kept.has(edition.date)) });
   }
   for (let start = 0; start < plan.deletions.length; start += 500) {
     const batch = plan.deletions.slice(start, start + 500).map((item) => item.path);

@@ -1,16 +1,13 @@
-import {createHash, randomUUID} from 'node:crypto';
+import { parseCliArgs, sha256 as hash, writeFileAtomic } from './lib/fs-atomic.mjs';
 import {mkdir, open, readFile, rename} from 'node:fs/promises';
 import path from 'node:path';
 import {assertUncommittedPublication,readGit as git} from './publication-repository.mjs';
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const jsonBytes = value => Buffer.from(JSON.stringify(value,null,2)+'\n');
 const conflict = message => {throw new Error('PUBLISH_REVERT_CONFLICT: '+message);};
 async function optional(file) {try {return await readFile(file);} catch(e) {if(e.code==='ENOENT')return null;throw e;}}
 async function replace(file, bytes, check) {
   await check();
-  const temporary=file+'.'+randomUUID()+'.staged',handle=await open(temporary,'wx');
-  try {await handle.writeFile(bytes);await handle.sync();} finally {await handle.close();}
-  await check(); await rename(temporary,file);
+  await writeFileAtomic(file, bytes, { beforeRename: check, retainStaged: true });
 }
 async function retain(file,bytes) {
   const old=await optional(file);
@@ -57,6 +54,8 @@ export async function revertUncommittedPublication({root=process.cwd(),date,chan
   return {status:'cancelled',date,channel,transactionId,backup};
 }
 if(path.resolve(process.argv[1]||'')===path.resolve(import.meta.filename)) {
-  const args=Object.fromEntries(process.argv.slice(2).map(arg=>{const i=arg.indexOf('=');return [arg.slice(2,i),arg.slice(i+1)];}));
+  const args = parseCliArgs(process.argv.slice(2), {
+    strings: ['date', 'channel', 'run-id', 'transaction-id', 'expected-head', 'reason']
+  });
   console.log(JSON.stringify(await revertUncommittedPublication({date:args.date,channel:args.channel,runId:args['run-id'],transactionId:args['transaction-id'],expectedHead:args['expected-head'],reason:args.reason}),null,2));
 }

@@ -30,7 +30,7 @@ assert(script.includes("url\\s*\\("), "导入布局必须过滤外部 URL 样式
 console.log("首页离线编辑器静态检查通过。");
 
 if (process.argv.includes("--browser")) {
-  const { loadPlaywright } = await import("./collect-steam-discovery.mjs");
+  const { loadPlaywright } = await import("./lib/browser-runtime.mjs");
   const browser = await (await loadPlaywright()).chromium.launch({ channel: "msedge" });
   try {
     const page = await browser.newPage({ offline: true });

@@ -6,6 +6,7 @@ import { assertPublishTime as assertGamePublishTime, beijingDate, validateGame }
 import { httpFallbackBase, tlsCertificateCode } from "./health-lib.mjs";
 import { SOURCE_POLICY_VERSION, assertPublishTime as assertMinshengPublishTime, validateMinsheng, validateMinshengSourceAudit } from "./minsheng-lib.mjs";
 import { requiredSourceLabels } from "./source-registry.mjs";
+import { validatePng3840 } from "./lib/fs-atomic.mjs";
 
 const root = process.cwd();
 const civicManifest = await readJson("data/minsheng/index.json");
@@ -280,14 +281,17 @@ for (const file of ["index.html", "game/index.html", "minsheng/index.html", "sit
   }
   const conflict = preview('--push', '--dry-run');
   assert(conflict.status !== 0 && conflict.stderr.includes('不能同时使用'), '互斥的镜像模式必须在执行前报错');
-  const staticImportRe = /(?:^|\n)\s*import\s+(?:[^'"()]*?\s+from\s+)?['"](\.[^'"]+\.mjs)['"]/g;
+  const staticImportRe = /(?:^|\n)\s*(?:import|export)\s+(?:[^;'"()]*?\s+from\s+)?['"](\.[^'"]+\.mjs)['"]/g;
+  for (const retired of ['test-android-updates.mjs', 'test-software-updates.mjs']) {
+    assert(!keep.has(retired), `镜像不应包含校验夹具 ${retired}`);
+  }
   for (const name of keep) {
     const src = await readFile(path.join(root, 'scripts', name), 'utf8');
     let m;
     while ((m = staticImportRe.exec(src))) {
-      const target = path.posix.normalize(m[1]);
+      const target = path.posix.join(path.posix.dirname(name), m[1]);
       assert(!target.startsWith('../'), `${name} 不应静态导入 scripts 之外的 .mjs：${m[1]}`);
-      assert(keep.has(path.posix.basename(target)), `KEEP_SCRIPTS 缺少 ${name} 静态导入的 ${target}`);
+      assert(keep.has(target), `KEEP_SCRIPTS 缺少 ${name} 静态导入的 ${target}`);
     }
   }
 }
@@ -296,10 +300,7 @@ console.log(`站点测试通过：动态校验 ${latestCivic.date} 民生日报�
 
 async function readJson(file) { return JSON.parse(await readFile(path.join(root, file), "utf8")); }
 async function assertPng(file, label) {
-  const buffer = await readFile(file);
-  assert(buffer.length > 24, `${label} PNG 文件不能为空`);
-  assert(buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), `${label} 必须是有效 PNG`);
-  assert(buffer.readUInt32BE(16) === 3840, `${label} PNG 宽度必须为 3840px`);
+  validatePng3840(await readFile(file), label);
 }
 function assert(condition, message) { if (!condition) throw new Error(message); }
 function nextIsoDate(value) {

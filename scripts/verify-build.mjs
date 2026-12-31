@@ -1,5 +1,5 @@
-import { verifySoftwareUpdates } from "./test-software-updates.mjs";
-import { verifyAndroidUpdates } from "./test-android-updates.mjs";
+import { verifySoftwareUpdates, verifyAndroidUpdates } from "./lib/software-updates.mjs";
+import { validatePng3840 } from "./lib/fs-atomic.mjs";
 import { verifyPublishedMedia } from "./public-media.mjs";
 import { access, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -156,8 +156,5 @@ async function listFiles(target) {
   return out;
 }
 async function assertPng(file, label) {
-  const buffer = await readFile(file);
-  if (buffer.length <= 24) throw new Error(`${label} PNG 文件不能为空`);
-  if (!buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error(`${label} 必须是有效 PNG`);
-  if (buffer.readUInt32BE(16) !== 3840) throw new Error(`${label} PNG 宽度必须为 3840px`);
+  validatePng3840(await readFile(file), label);
 }

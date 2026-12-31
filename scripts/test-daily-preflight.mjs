@@ -7,8 +7,31 @@ import * as ops from './daily-operations.mjs';
 import { preflightChannel } from './daily-preflight.mjs';
 import { makeReadyFixture, writeJson } from './state-evidence-fixtures.mjs';
 
+// Loading ESM alone does not reveal cycles. Walk local imports, re-exports and
+// literal dynamic imports so the old lazy operations/preflight loop cannot return.
+const visited = new Set();
+async function checkImports(url, stack = []) {
+  assert(!stack.includes(url.href), 'Circular daily dependency: ' + [...stack, url.href].join(' -> '));
+  if (visited.has(url.href)) return;
+  const source = await readFile(url, 'utf8');
+  for (const [, name] of source.matchAll(/\b(?:from\s+|import\s*\(?\s*)['"](\.[^'"]+\.mjs)['"]/g)) {
+    await checkImports(new URL(name, url), [...stack, url.href]);
+  }
+  visited.add(url.href);
+}
+await checkImports(new URL('./daily-operations.mjs', import.meta.url));
+assert(visited.has(new URL('./daily-preflight.mjs', import.meta.url).href));
+
 await withFixtureTemp('springhues-b-preflight-', async base => {
   let passed = 0;
+  for (const date of ['2027-02-29', '2026-02-30', '2026-13-01', '../2026-11-12', ['2026-11-12']]) {
+    assert.throws(() => ops.operationPaths(base, date));
+    assert.throws(() => ops.archiveContentPath(base, date, 'game'));
+    const invalid = await preflightChannel(base, { date, channel: 'game' });
+    assert.equal(invalid.reasons[0].code, 'INPUT_INVALID');
+  }
+  assert.deepEqual(await readdir(base), []);
+  passed++;
   for (const channel of ['minsheng','game']) {
     const f = await makeReadyFixture(base,channel);
     const {root,date,now} = f;
@@ -19,6 +42,12 @@ await withFixtureTemp('springhues-b-preflight-', async base => {
     assert(!ops.hasEditionDownload(button(relative), channel, '2000-01-01'));
     assert(!ops.hasEditionDownload(button(relative), channel === 'game' ? 'minsheng' : 'game', date));
     const before = await treeHashes(root);
+    for (const runId of [undefined, '', '   ']) {
+      await assert.rejects(ops.mergeSourceAudits(root, date, { runId, now }), { code: 'RUN_ID_REQUIRED' });
+    }
+    await assert.rejects(ops.mergeSourceAudits(root, date, { runId: 'intruder', now }), { code: 'LEASE_MISMATCH' });
+    assert.deepEqual(await treeHashes(root), before, 'unauthorized audit merges cannot write');
+    passed++;
     const check = await preflightChannel(root,f);
     assert.equal(check.ok,true,JSON.stringify(check.reasons));
     assert.deepEqual(await treeHashes(root),before,'preflight must be read-only');

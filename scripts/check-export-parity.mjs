@@ -4,14 +4,16 @@
 // 渲染最新一期，比较 HTML 快照的 sha256 与 PNG（先比哈希，不等再逐像素）。两者必须完全一致。
 // 只写系统临时目录：不碰 artifacts/ downloads/ data/，不获取租约，不检索新闻，不发布。结束清理（--keep 保留以便排查）。
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { parseCliArgs, sha256 } from './lib/fs-atomic.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const args = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
+const args = parseCliArgs(process.argv.slice(2), {
+  strings: ['channel', 'baseline-ref', 'scale', 'retries'], booleans: ['keep']
+});
 const channels = args.channel && args.channel !== 'both' ? [args.channel] : ['game', 'minsheng'];
 const ref = args['baseline-ref'] || 'HEAD';
 const scale = args.scale || '2';
@@ -21,12 +23,12 @@ const SKILLS = {
 };
 // 导出器现在强制 SHARD 外观；基线也必须包含实际消费的外壳、主题和自托管字体。
 const PATHS = ['game', 'minsheng', 'app.js', 'styles.css', 'brand.css', 'site-shell.js', 'site', 'assets/fonts', 'brand-assets', 'game-brief-assets', 'data', 'scripts/game-lib.mjs', 'scripts/minsheng-lib.mjs', 'scripts/source-registry.mjs'];
-const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+const sha = file => sha256(readFileSync(file));
 // git archive / Windows 工作树换行符可能不同。离线 HTML 不能依赖临时服务器。
 function shaHtml(file) {
   const html = readFileSync(file, 'utf8');
   if (html.includes('127.0.0.1')) throw new Error('导出 HTML 含回环地址：' + file);
-  return createHash('sha256').update(html.replace(/\r\n?/g, '\n')).digest('hex');
+  return sha256(html.replace(/\r\n?/g, '\n'));
 }
 
 for (const c of channels) if (!existsSync(SKILLS[c])) { console.error(`缺少导出器：${SKILLS[c]}`); process.exit(2); }
@@ -35,6 +37,10 @@ const baseTree = path.join(tmp, 'baseline');
 mkdirSync(baseTree, { recursive: true });
 try {
   const tar = path.join(tmp, 'base.tar');
+  // 旧基线还未拆出时间模块，不能要求当时存在新文件。
+  if (spawnSync('git', ['-C', root, 'cat-file', '-e', ref + ':scripts/lib/time.mjs']).status === 0) {
+    PATHS.push('scripts/lib/time.mjs');
+  }
   let r = spawnSync('git', ['-C', root, 'archive', '--format=tar', '-o', tar, ref, '--', ...PATHS], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error('git archive 失败：' + r.stderr);
   r = spawnSync('tar', ['-xf', tar, '-C', baseTree], { encoding: 'utf8' });

@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { withFixtureTemp } from './fixture-temp.mjs';
+import { buildEmbedded, embeddedArchiveBytes } from './build-embedded.mjs';
 
 await withFixtureTemp('springhues-c-recovery-', async root => {
   const { runPublishTransaction } = await import('./publish-transaction.mjs');
-  const date = '2026-09-11';
+  const game = JSON.parse(await readFile(new URL('./fixtures/archive-seed/data/2026-09-10.json', import.meta.url)));
+  game.issue = 1;
+  const date = game.date;
   const boundaries = ['journal:prepared:staged','journal:prepared', 'state:publishing', 'body:written', 'journal:body:staged','journal:body','state:body', 'index:staged','index:written', 'journal:index:staged','journal:index','state:index', 'embedded:staged','embedded:written', 'journal:embedded:staged','journal:embedded','state:embedded', 'state:published', 'journal:complete:staged','journal:complete'];
   for (const channel of ['game', 'minsheng']) {
     for (const boundary of boundaries.filter(x => channel === 'game' || !x.includes('embedded'))) {
@@ -15,7 +18,7 @@ await withFixtureTemp('springhues-c-recovery-', async root => {
       await mkdir(path.join(dir, 'data/.pending', channel === 'game' ? '' : channel), { recursive: true });
       await mkdir(path.join(dir, 'downloads', channel), { recursive: true });
       const pending = path.join(dir, 'data/.pending', channel === 'game' ? '' : channel, `${date}.json`);
-      await writeFile(pending, JSON.stringify({ date, issue: 1 }));
+      await writeFile(pending, JSON.stringify(channel === 'game' ? game : { date, issue: 1 }));
       await writeFile(path.join(dir, data, 'index.json'), JSON.stringify({ editions: [] }));
       await writeFile(path.join(dir, 'downloads', channel, `${date}.png`), 'fixture-png');
       let state = '';
@@ -30,6 +33,18 @@ await withFixtureTemp('springhues-c-recovery-', async root => {
       assert.equal(state, 'published');
       const manifest = JSON.parse(await readFile(path.join(dir, data, 'index.json'), 'utf8'));
       assert.equal(manifest.editions.length, 1);
+      const embedded = path.join(dir, 'data/embedded.js');
+      if (channel === 'game') {
+        const published = await readFile(embedded);
+        assert.equal(await buildEmbedded(dir), 1);
+        assert.deepEqual(await readFile(embedded), published);
+        assert.deepEqual(published, Buffer.from(`globalThis.__GAME_BRIEF_ARCHIVE__ = ${JSON.stringify({ manifest, briefs: { [date]: game } })};\n`));
+        const edition = manifest.editions[0];
+        await assert.rejects(embeddedArchiveBytes(dir, { editions: [edition, edition] }), /日期重复/);
+        await assert.rejects(embeddedArchiveBytes(dir, { editions: [{ ...edition, file: '../draft.json' }] }), /路径无效/);
+      } else {
+        await assert.rejects(readFile(embedded), { code: 'ENOENT' });
+      }
       const again = await runPublishTransaction(options);
       assert.equal(again.status, 'complete');
       assert.equal(JSON.parse(await readFile(path.join(dir, data, `${date}.json`), 'utf8')).issue, 1);

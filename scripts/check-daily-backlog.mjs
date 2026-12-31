@@ -1,7 +1,8 @@
 import { access, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { beijingDate } from './game-lib.mjs';
+import { beijingDate } from './lib/time.mjs';
+import { parseCliArgs } from './lib/fs-atomic.mjs';
 import { operationPaths, queryRunState } from './daily-operations.mjs';
 
 const channels = ['game', 'minsheng'];
@@ -81,11 +82,8 @@ export async function checkDailyBacklog({ root = process.cwd(), through, channel
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const args = Object.fromEntries(process.argv.slice(2).map(arg => {
-    const index = arg.indexOf('=');
-    return [arg.slice(2, index), arg.slice(index + 1)];
-  }));
   try {
+    const args = parseCliArgs(process.argv.slice(2), { strings: ['through', 'channel'] });
     console.log(JSON.stringify(await checkDailyBacklog({ through: args.through, channel: args.channel }), null, 2));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

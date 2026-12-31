@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inspectSteamDiscovery, operationPaths } from './daily-operations.mjs';
-import { loadPlaywright, sha256 } from './collect-steam-discovery.mjs';
+import { launchCollectorBrowser } from './lib/browser-runtime.mjs';
+import { parseCliArgs, sha256 } from './lib/fs-atomic.mjs';
 
 const API_URL='https://api.steampowered.com/IStoreBrowseService/GetItems/v1/';
 const CONTEXT=Object.freeze({language:'schinese',country_code:'CN',steam_realm:1});
@@ -61,11 +62,7 @@ export async function collectSteamOffers({root=process.cwd(),date,out}){
   const freeze=await freezeIdentity(root,date),url=storeOffersUrl(freeze.appIds);
   const target=path.resolve(root,out||''),relative=path.relative(path.resolve(root,'output'),target);
   if(!relative||relative.startsWith('..')||path.isAbsolute(relative)||!target.endsWith('.json'))throw Error('OUTPUT_REJECTED');
-  const {chromium}=await loadPlaywright();
-  const proxyUrl=process.env.HTTPS_PROXY||process.env.HTTP_PROXY;
-  let proxy;
-  if(proxyUrl){const u=new URL(proxyUrl);if(!['http:','https:','socks5:'].includes(u.protocol)||u.username||u.password)throw Error('PROXY_UNSUPPORTED');proxy={server:u.origin};}
-  const browser=await chromium.launch({channel:'msedge',headless:true,...(proxy?{proxy}:{})});
+  const browser = await launchCollectorBrowser();
   try{
     const context=await browser.newContext({javaScriptEnabled:false,serviceWorkers:'block'});
     const response=await context.request.get(url,{maxRedirects:0,timeout:60000,headers:{Cookie:'',Authorization:''}});
@@ -97,7 +94,7 @@ export async function replaySteamOffers(file,{root=process.cwd()}={}){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
   try{
-    const args=Object.fromEntries(process.argv.slice(2).map(arg=>{const i=arg.indexOf('=');return[arg.slice(2,i),arg.slice(i+1)];}));
+    const args = parseCliArgs(process.argv.slice(2), { strings: ['date', 'out', 'replay'] });
     const result=args.replay?await replaySteamOffers(args.replay):await collectSteamOffers({date:args.date,out:args.out});
     console.log(JSON.stringify(result,null,2));
   }catch(error){console.error(error.message);process.exitCode=1;}

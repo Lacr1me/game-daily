@@ -1,5 +1,5 @@
 import { assertGamePublishCandidate, assertMinshengPublishCandidate, loadArchiveComparisonBriefs } from './archive-consistency.mjs';
-import { assertPublishTime, beijingDate } from './game-lib.mjs';
+import { assertPublishTime, beijingDate } from './lib/time.mjs';
 import { runPublishTransaction } from './publish-transaction.mjs';
 
 export function parsePublishArgs(argv) {

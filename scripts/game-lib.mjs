@@ -1,4 +1,6 @@
 import path from "node:path";
+import { assertPublishTime, beijingDate } from "./lib/time.mjs";
+export { assertPublishTime, beijingDate };
 
 export const GAME_SECTION_COUNTS = {
   features: 2,
@@ -20,21 +22,6 @@ const TEXT_FIELDS = {
   mods: ["name", "summary", "version", "loader", "date", "source", "url"],
   deals: ["name", "discount", "original", "price", "label", "ends", "image", "url"]
 };
-
-export function beijingDate(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(now);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
-
-export function assertPublishTime(date, now = new Date()) {
-  const publishAt = new Date(`${date}T11:00:00+08:00`).getTime();
-  if (!Number.isFinite(publishAt) || now.getTime() < publishAt) {
-    throw new Error(`${date} 日报不得在北京时间 11:00 前发布`);
-  }
-}
 
 export function validateGame(brief, { expectedDate } = {}) {
   const errors = [];

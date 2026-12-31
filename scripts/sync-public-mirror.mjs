@@ -21,7 +21,8 @@ const KEEP_SCRIPTS = new Set([
   "build-embedded.mjs", "build-hero-assets.mjs", "build-site.mjs", "public-media.mjs", "check-shard-style.mjs",
   "serve.mjs", "test-home.mjs", "verify-build.mjs", "archive-consistency.mjs",
   "color-family.mjs", "game-lib.mjs", "minsheng-lib.mjs", "source-registry.mjs",
-  "android-download.mjs", "test-android-updates.mjs", "test-software-updates.mjs"
+  "android-download.mjs", "lib/software-updates.mjs", "lib/browser-runtime.mjs",
+  "lib/time.mjs", "lib/fs-atomic.mjs"
 ]);
 const PRIVATE = [
   "admin", "supabase", "artifacts", "docs", "design-records", "daily-brief-template-package", "offline-homepage-editor",

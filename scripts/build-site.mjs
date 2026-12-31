@@ -2,7 +2,7 @@ import { access, cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { androidDownloadUrl, stageAndroidDownload } from "./android-download.mjs";
-import { validateAndroidUpdate } from "./test-android-updates.mjs";
+import { validateAndroidUpdate } from "./lib/software-updates.mjs";
 import { parseCount } from "../works/springhues-bookstore/src/stats.js";
 import { copyPublishedMedia } from "./public-media.mjs";
 

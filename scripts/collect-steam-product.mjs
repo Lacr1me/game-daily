@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadPlaywright, sha256 } from './collect-steam-discovery.mjs';
+import { launchCollectorBrowser, loadPlaywright } from './lib/browser-runtime.mjs';
+import { parseCliArgs, sha256 } from './lib/fs-atomic.mjs';
 
 export function assertProductSource(url, appId, method = 'GET') {
   const u = new URL(url);
@@ -41,11 +42,7 @@ export async function collectProduct(appId, out) {
   const relative = path.relative(path.resolve('output'), target);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || !target.endsWith('.json')) throw new Error('OUTPUT_REJECTED');
   const url = `https://store.steampowered.com/app/${appId}/?cc=cn&l=schinese`;
-  const { chromium } = await loadPlaywright();
-  const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-  let proxy;
-  if (proxyUrl) { const u = new URL(proxyUrl); if (!['http:', 'https:', 'socks5:'].includes(u.protocol) || u.username || u.password) throw new Error('PROXY_UNSUPPORTED'); proxy = { server: u.origin }; }
-  const browser = await chromium.launch({ channel: 'msedge', headless: true, ...(proxy ? { proxy } : {}) });
+  const browser = await launchCollectorBrowser();
   try {
     const context = await browser.newContext({ locale: 'zh-CN', javaScriptEnabled: false, serviceWorkers: 'block' });
     const page = await context.newPage();
@@ -96,7 +93,7 @@ export async function replayProduct(file) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const args = Object.fromEntries(process.argv.slice(2).map(arg => { const i = arg.indexOf('='); return [arg.slice(2, i), arg.slice(i + 1)]; }));
+    const args = parseCliArgs(process.argv.slice(2), { strings: ['app-id', 'out', 'replay'] });
     const result = args.replay ? await replayProduct(args.replay) : await collectProduct(args['app-id'], args.out);
     console.log(JSON.stringify(result, null, 2));
   } catch (error) { console.error(error.message); process.exitCode = 1; }

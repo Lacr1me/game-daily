@@ -404,5 +404,6 @@ git diff --check
 
 - artifacts/operations 是接力和证明的一部分，自动清理不得删除当前日期或尚未完成运行的内容。维护不自动触发。
 - 验证范围只按上表选择；`scripts/perf-check.ps1 -RunChecks` 仅为显式性能任务的基准工具，不能代替应有的 verify-build。
-- `powershell -NoProfile -File scripts/local-maintenance.ps1 -MinimumAgeDays 14` 默认预览；只有明确授权并显式加 -Archive 才可复制、逐文件核验并移出。旧 operation 渲染归档另需 -ArchiveOperationRenders，运行状态 JSON 始终保留。
+- `pwsh -NoProfile -File scripts/local-maintenance.ps1 -MinimumAgeDays 14` 默认预览。明确授权后加 `-Archive` 才会复制、逐文件核验并移出。维护只记录本地日志，外发需另行授权并按上文的日志同步命令单独执行。
+- 旧 operation 渲染归档另需 `-ArchiveOperationRenders`。保留两个频道七期索引中最早日期起的全部日期（含断档），所有日期的 JSON、JSONL 证明永久保留。窗口外只归档双频道已发布、末次运行完成且无租约、无写锁的旧渲染文件。索引或状态无法核实时原位保留。
 - 维护不得添加杀毒排除，不处理 .git、downloads、data/.pending 或 operations 内非渲染状态文件。

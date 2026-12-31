@@ -1,13 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
-import { STATE_EVIDENCE_API_VERSION, archiveContentPath, assertGameDealCoverage, assertResearchComplete, hasEditionDownload, inspectReadyArtifacts, operationPaths, readResearchLedger } from './daily-operations.mjs';
+import { parseCliArgs, sha256 as digest, validatePng3840 } from './lib/fs-atomic.mjs';
+import { DEFAULT_KEEP } from './lib/archive-policy.mjs';
+import { STATE_EVIDENCE_API_VERSION, archiveContentPath, isOperationDate, operationPaths } from './lib/operation-context.mjs';
+import { assertGameDealCoverage, assertResearchComplete, readResearchLedger } from './lib/ledger.mjs';
+import { STEAM_DISCOVERY_FREEZE_EFFECTIVE_DATE } from './lib/steam-freeze.mjs';
+import { hasEditionDownload, inspectReadyArtifacts } from './lib/ready-artifacts.mjs';
 import { validateGame } from './game-lib.mjs';
 import { validateMinsheng, validateMinshengSourceAudit } from './minsheng-lib.mjs';
 import { assertGamePublishCandidate, assertMinshengPublishCandidate, assertManifestEdition, selectArchiveComparisonEditions } from './archive-consistency.mjs';
 
-const digest = value => createHash('sha256').update(value).digest('hex');
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 const readJson = async file => JSON.parse(await readFile(file, 'utf8'));
 function exact(root, input, expected) {
@@ -50,12 +53,12 @@ async function verifyPrunedArchive(root, { date, channel, proof, manifest }) {
   }
   const before = journal.manifestBefore;
   const after = journal.manifestAfter;
-  if (!Array.isArray(before?.editions) || !Array.isArray(after?.editions) || manifest?.editions?.length !== 7 ||
-      new Set(manifest.editions.map(item => item.date)).size !== 7 ||
+  if (!Array.isArray(before?.editions) || !Array.isArray(after?.editions) || manifest?.editions?.length !== DEFAULT_KEEP ||
+      new Set(manifest.editions.map(item => item.date)).size !== DEFAULT_KEEP ||
       JSON.stringify(after.editions.filter(item => item.date !== date)) !== JSON.stringify(before.editions) ||
       after.editions.filter(item => item.date === date).length !== 1 ||
       JSON.stringify(after.editions.find(item => item.date === date)) !== JSON.stringify(manifest.editions.find(item => item.date === date))) {
-    fail('PROOF_CHANGED', '归档变化不符合已完成事务及七期保留窗口');
+    fail('PROOF_CHANGED', `归档变化不符合已完成事务及 ${DEFAULT_KEEP} 期保留窗口`);
   }
   const cutoff = [...manifest.editions].sort((a, b) => a.date.localeCompare(b.date))[0].date;
   const removed = before.editions.filter(item => item.date < cutoff);
@@ -93,7 +96,7 @@ export async function preflightChannel(root, options = {}) {
     try { const value = await callback(); result.gates[name] = { ok: true }; return value; }
     catch (error) { const reason = { code: error.code || name.toUpperCase() + '_INVALID', message: error.message }; result.gates[name] = { ok: false, ...reason }; result.reasons.push(reason); return null; }
   }
-  if (!['game','minsheng'].includes(channel) || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {
+  if (!['game','minsheng'].includes(channel) || !isOperationDate(date)) {
     result.reasons.push({ code: 'INPUT_INVALID', message: '需要目标日期及频道' }); return result;
   }
   const paths = operationPaths(root, date);
@@ -144,7 +147,7 @@ export async function preflightChannel(root, options = {}) {
   if (channel === 'game') await gate('steamCoverage', async () => {
     if (!brief) fail('CONTENT_REQUIRED', '覆盖门禁依赖有效正文');
     result.dealCoverage = await assertGameDealCoverage(root, date, brief);
-    if (date >= '2026-08-27') result.dependencyHashes.freeze = digest(await readFile(paths.steamDiscovery));
+    if (date >= STEAM_DISCOVERY_FREEZE_EFFECTIVE_DATE) result.dependencyHashes.freeze = digest(await readFile(paths.steamDiscovery));
   });
   await gate('archive', async () => {
     if (!brief) fail('CONTENT_REQUIRED', '归档门禁依赖有效正文');
@@ -181,7 +184,8 @@ export async function preflightChannel(root, options = {}) {
     const png = inside(root, artifactOptions.png, renderDirectory);
     const publicPng = exact(root, artifactOptions.publicPng, path.resolve(root, 'downloads', channel, date + '.png'));
     const [htmlBuffer, pngBuffer, publicBuffer] = await Promise.all([readFile(html), readFile(png), readFile(publicPng)]);
-    if (pngBuffer.length <= 24 || !pngBuffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) || pngBuffer.readUInt32BE(16) !== 3840) fail('PNG_INVALID','PNG 必须为3840px');
+    try { validatePng3840(pngBuffer); }
+    catch (error) { fail('PNG_INVALID', error.message); }
     const pngSha256 = digest(pngBuffer);
     if (digest(publicBuffer) !== pngSha256 || (options.pngSha256 && options.pngSha256 !== pngSha256)) fail('PROOF_CHANGED','公开 PNG/事务身份与渲染 PNG 不一致');
     result.identity.pngSha256 = pngSha256; result.identity.htmlSha256 = digest(htmlBuffer);
@@ -219,7 +223,13 @@ export async function assertChannelPreflight(root, options) {
   return result;
 }
 if (path.resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
-  const args = Object.fromEntries(process.argv.slice(2).filter(arg => arg.startsWith('--')).map(arg => { const i = arg.indexOf('='); return i < 0 ? [arg.slice(2), true] : [arg.slice(2,i),arg.slice(i+1)]; }));
+  const args = parseCliArgs(process.argv.slice(2), { strings: [
+    'date', 'channel', 'candidate', 'html', 'png', 'public-png', 'render-evidence',
+    'visual-evidence', 'require-ready', 'recovery', 'candidate-sha256', 'png-sha256'
+  ] });
+  for (const flag of ['require-ready', 'recovery']) {
+    if (args[flag] !== undefined && !['true', 'false'].includes(args[flag])) throw new Error(`--${flag} requires true or false`);
+  }
   const result = await preflightChannel(process.cwd(), { date: args.date, channel: args.channel, candidate: args.candidate, html: args.html, png: args.png, publicPng: args['public-png'], renderEvidence: args['render-evidence'], visualEvidence: args['visual-evidence'], requireReady: args['require-ready'] === 'true', recovery: args.recovery === 'true', candidateSha256: args['candidate-sha256'], pngSha256: args['png-sha256'] });
   console.log(JSON.stringify(result,null,2)); if (!result.ok) process.exitCode = 1;
 }

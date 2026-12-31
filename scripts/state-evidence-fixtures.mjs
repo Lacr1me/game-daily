@@ -2,10 +2,10 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
+import { sha256 as hash } from './lib/fs-atomic.mjs';
 import * as ops from './daily-operations.mjs';
 import { channelSections, requiredSourceIds, requiredSourceLabels } from './source-registry.mjs';
-export const hash = buffer => createHash('sha256').update(buffer).digest('hex');
+export { hash };
 export const fixtureDate = '2026-09-10';
 export const fixtureNow = new Date(fixtureDate + 'T11:01:00+08:00');
 // 归档只保留最近 7 期，测试所需的历史期次改读这份固定夹具（真实期次的副本），不再依赖 data/ 里的旧文件。

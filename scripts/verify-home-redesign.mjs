@@ -13,7 +13,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPlaywright } from './collect-steam-discovery.mjs';
+import { loadPlaywright } from './lib/browser-runtime.mjs';
 import { classifyFamilies } from './color-family.mjs';
 import { TITLE_BAND, SAFE, S_NECK, CROP } from '../site/js/hero/occluders.js';
 import { MORPH_MS, PEAK_SLOPE } from '../site/js/wall/morph.js';

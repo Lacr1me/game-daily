@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
+import { sha256, writeJsonAtomic } from "./lib/fs-atomic.mjs";
+import { beijingDate } from "./lib/time.mjs";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat } from "node:fs/promises";
 import { isIPv6 } from "node:net";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -144,7 +145,7 @@ export function normalizeLogItem(item) {
 export async function collectGitWebsiteChange(root, revision = "HEAD") {
   const { stdout } = await execFileAsync("git", ["show", "-s", "--format=%cI", revision], { cwd: root, encoding: "utf8" });
   return collectDailyWebsiteChange(root, {
-    date: beijingDate(stdout.trim()),
+    date: beijingDate(new Date(stdout.trim())),
     revision,
     source: "github_pages"
   });
@@ -381,18 +382,14 @@ export function operationToLog(name, data, fallbackTime = new Date().toISOString
 }
 
 export async function recordCleanupOperation(root, { directories = 0, files = 0, occurredAt = new Date().toISOString() } = {}) {
-  const date = beijingDate(occurredAt);
+  const date = beijingDate(new Date(occurredAt));
   const timestamp = occurredAt.replace(/[-:.TZ]/gu, "").slice(0, 14);
   const directory = path.join(root, "artifacts", "operations");
   await mkdir(directory, { recursive: true });
   const file = path.join(directory, `${date}-local-cleanup-${timestamp}.json`);
   const event = { date, occurredAt, status: "success", directories: Number(directories), files: Number(files) };
-  await writeFile(file, `${JSON.stringify(event, null, 2)}\n`, "utf8");
+  await writeJsonAtomic(file, event);
   return file;
-}
-
-function beijingDate(value) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
 }
 
 export function deduplicateItems(items) {
@@ -401,5 +398,5 @@ export function deduplicateItems(items) {
 }
 
 export function fingerprint(value) {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  return sha256(JSON.stringify(value));
 }

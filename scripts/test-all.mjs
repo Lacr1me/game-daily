@@ -9,6 +9,9 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 // Each suite runs in a fresh process. The local browser suites for Steam
 // discovery/product, game export and health are intentionally separate.
 const suites = [
+  'primitives',
+  'browser-runtime',
+  'guarded-cli',
   'daily-operations', // imports test-prune-archive.mjs
   'site', // imports test-portal-data.mjs and test-home.mjs (including check-shard-style.mjs)
   'messages',

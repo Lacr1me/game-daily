@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
+export { sha256 } from './lib/fs-atomic.mjs';
 
-export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 export function requireEvidence(condition, code, message) {
   if (!condition) throw Object.assign(new Error(message), { code });
 }

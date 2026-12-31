@@ -10,17 +10,19 @@ const exec = promisify(execFile);
 
 await withFixtureTemp('springhues-revert-', async root => {
   const git=async args=>(await exec('git',args,{cwd:root})).stdout.trim();
-  const date='2026-09-30',runId='fixture',data=path.join(root,'data'),ops=path.join(root,'artifacts/operations');
+  const game = JSON.parse(await readFile(new URL('./fixtures/archive-seed/data/2026-09-10.json', import.meta.url)));
+  game.issue = 1;
+  const date=game.date,runId='fixture',data=path.join(root,'data'),ops=path.join(root,'artifacts/operations');
   await mkdir(path.join(data,'.pending'),{recursive:true});await mkdir(path.join(root,'downloads/game'),{recursive:true});await mkdir(ops,{recursive:true});
   const index=Buffer.from(JSON.stringify({editions:[]},null,2)+'\n'),embedded='globalThis.__GAME_BRIEF_ARCHIVE__ = {};\n';
   await writeFile(path.join(data,'index.json'),index);await writeFile(path.join(data,'embedded.js'),embedded);
   await git(['init','-q']);await git(['add','data/index.json','data/embedded.js']);await git(['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture']);
   const expectedHead=await git(['rev-parse','HEAD']);
-  await writeFile(path.join(data,'.pending',date+'.json'),JSON.stringify({date,issue:1}));
+  await writeFile(path.join(data,'.pending',date+'.json'),JSON.stringify(game));
   await writeFile(path.join(root,'downloads/game',date+'.png'),'png-original');
   await writeFile(path.join(ops,date+'-run-lease.json'),JSON.stringify({date,runId,expiresAt:new Date(Date.now()+600000).toISOString()}));
   await writeFile(path.join(ops,date+'-readiness.json'),JSON.stringify({date,channels:{game:{old:true},minsheng:{keep:true}}}));
-  const published=await runPublishTransaction({root,date,channel:'game',runId,preflight:async()=>({valid:true}),validateCandidate:async()=>{},makeEdition:b=>({date,issue:b.issue,file:`data/${date}.json`}),updateState:async c=>{
+  const published=await runPublishTransaction({root,date,channel:'game',runId,preflight:async()=>({valid:true}),validateCandidate:async()=>{},makeEdition:b=>({date,issue:b.issue,publishAt:`${date}T11:00:00+08:00`,file:`data/${date}.json`}),updateState:async c=>{
     await writeFile(path.join(ops,date+'-run-state.json'),JSON.stringify({date,channels:{game:{status:c.status,published:c.status==='published',publication:{transactionId:c.transactionId,runId,candidateSha256:c.candidateSha256,pngSha256:c.pngSha256,step:c.publicationStep}},minsheng:{status:'published',published:true}}}));
   }});
   const options={root,date,channel:'game',runId,expectedHead,transactionId:published.transactionId,reason:'fixture gate failure'};

@@ -1,5 +1,7 @@
 import path from "node:path";
+import { assertPublishTime as checkPublishTime, beijingDate } from "./lib/time.mjs";
 import { SOURCE_REGISTRY, canonicalSourceId, requiredSourceIds } from "./source-registry.mjs";
+export { beijingDate };
 
 export const CATEGORY_COUNTS = { domestic: 10, international: 10, tech: 10, ai: 5 };
 export const REQUIRED_METRIC_KINDS = ["gold", "domestic_oil", "international_oil", "usd_cny", "eur_cny", "jpy_cny"];
@@ -18,19 +20,9 @@ const CHINA_DATA_DOMAINS = [
   "sse.com.cn", "szse.cn", "ine.cn", "shfe.com.cn", "csindex.com.cn",
   "cnfin.com", "cs.com.cn", "cnstock.com", "stcn.com", "yicai.com", "cls.cn"
 ];
-export function beijingDate(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(now);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
 
-export function assertPublishTime(date, now = new Date()) {
-  const publishAt = new Date(`${date}T11:00:00+08:00`).getTime();
-  if (!Number.isFinite(publishAt) || now.getTime() < publishAt) {
-    throw new Error(`${date} 民生日报不得在北京时间 11:00 前发布`);
-  }
+export function assertPublishTime(date, now) {
+  checkPublishTime(date, now, "民生日报");
 }
 
 export function assertMinshengProductionTime(brief) {

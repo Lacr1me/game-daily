@@ -76,7 +76,7 @@ export async function checkHeroAssets(dir = OUT) {
 
 // ---------- 开发机：生成与采样 ----------
 async function openBrowser() {
-  const { loadPlaywright } = await import('./collect-steam-discovery.mjs');
+  const { loadPlaywright } = await import('./lib/browser-runtime.mjs');
   const playwright = await loadPlaywright();
   const browser = await playwright.chromium.launch({ channel: 'msedge' });
   const page = await browser.newPage();

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { assertSource, assertWindow, loadPlaywright, parseDocument, replay, SOURCE_URL } from './collect-steam-discovery.mjs';
+import { assertSource, assertWindow, parseDocument, replay, SOURCE_URL } from './collect-steam-discovery.mjs';
+import { loadPlaywright } from './lib/browser-runtime.mjs';
 
 test('historical/future date and late discovery are rejected', () => {
   const now = new Date('2026-09-26T23:59:59Z');

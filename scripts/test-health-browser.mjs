@@ -3,10 +3,12 @@ import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { loadPlaywright } from './lib/browser-runtime.mjs';
 import { probeRenderedEdition } from './health-browser-probe.mjs';
 import { verifyPageEvidence } from './health-lib.mjs';
-const require = createRequire(import.meta.url);
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = process.env.PLAYWRIGHT_MODULE
+  ? createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE)
+  : await loadPlaywright();
 const root=process.cwd();
 // 归档只保留最近 7 期：每个频道取当前索引里最新的两期做目标期与历史期，不再写死日期。
 const editionsOf=async channel=>JSON.parse(await readFile(path.join(root,channel==='game'?'data/index.json':'data/minsheng/index.json'),'utf8')).editions.map(edition=>edition.date);
