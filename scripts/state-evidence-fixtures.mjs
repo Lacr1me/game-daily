@@ -61,7 +61,7 @@ export async function makeReadyFixture(base, channel = 'minsheng', projectRoot =
     await writeJson(paths.audit,{date,sourcePolicyVersion:2,categories:Object.fromEntries(Object.entries(brief.sections).map(([section,items])=>[section,auditEntry(section,items)])),metrics:auditEntry('metrics',brief.metrics)});
   }
   await mkdir(render,{recursive:true}); await mkdir(path.dirname(publicPng),{recursive:true});
-  await writeFile(html,`<a href="${channel==='game'?'downloads/game/':'../downloads/minsheng/'}${date}.png">${date}</a>`);
+  await writeFile(html,`<a id="downloadPng" href="https://springhues.com/downloads/${channel}/${date}.png">${date}</a>`);
   // PNG metadata fixture; this is deliberately not a claim of a real render.
   const buffer=Buffer.alloc(25); Buffer.from([137,80,78,71,13,10,26,10]).copy(buffer);buffer.writeUInt32BE(3840,16);
   await writeFile(png,buffer);await writeFile(publicPng,buffer);

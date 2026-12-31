@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { STATE_EVIDENCE_API_VERSION, archiveContentPath, assertGameDealCoverage, assertResearchComplete, inspectReadyArtifacts, operationPaths, readResearchLedger } from './daily-operations.mjs';
+import { STATE_EVIDENCE_API_VERSION, archiveContentPath, assertGameDealCoverage, assertResearchComplete, hasEditionDownload, inspectReadyArtifacts, operationPaths, readResearchLedger } from './daily-operations.mjs';
 import { validateGame } from './game-lib.mjs';
 import { validateMinsheng, validateMinshengSourceAudit } from './minsheng-lib.mjs';
 import { assertGamePublishCandidate, assertMinshengPublishCandidate, assertManifestEdition, selectArchiveComparisonEditions } from './archive-consistency.mjs';
@@ -185,8 +185,7 @@ export async function preflightChannel(root, options = {}) {
     const pngSha256 = digest(pngBuffer);
     if (digest(publicBuffer) !== pngSha256 || (options.pngSha256 && options.pngSha256 !== pngSha256)) fail('PROOF_CHANGED','公开 PNG/事务身份与渲染 PNG 不一致');
     result.identity.pngSha256 = pngSha256; result.identity.htmlSha256 = digest(htmlBuffer);
-    const href = channel === 'game' ? `downloads/game/${date}.png` : `../downloads/minsheng/${date}.png`;
-    if (!htmlBuffer.toString('utf8').includes(date) || !htmlBuffer.toString('utf8').includes(href)) fail('HTML_INVALID','HTML 日期/下载路径错误');
+    if (!hasEditionDownload(htmlBuffer.toString('utf8'), channel, date)) fail('HTML_INVALID','HTML 日期/下载路径错误');
     const evidenceFile = inside(root, artifactOptions.renderEvidence, renderDirectory);
     const evidenceBuffer = await readFile(evidenceFile);
     const evidence = JSON.parse(evidenceBuffer);

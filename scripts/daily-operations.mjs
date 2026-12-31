@@ -150,6 +150,16 @@ async function releaseRunLeaseUnlocked(root, options = {}) {
   return { released: true, lease: existing };
 }
 
+// 历史快照用频道页的相对地址。离线快照用同一期官网绝对地址，不能仅凭正文出现路径放行。
+export function hasEditionDownload(html, channel, date) {
+  const file = `downloads/${channel}/${date}.png`;
+  const relative = channel === "game" ? file : "../" + file;
+  const anchors = html.match(/<a(?=\s)[^>]*\sid="downloadPng"[^>]*>/g) || [];
+  if (anchors.length !== 1) return false;
+  const href = /\shref="([^"]+)"/.exec(anchors[0])?.[1];
+  return href === relative || href === "https://springhues.com/" + file;
+}
+
 async function createReadyProofUnlocked(root, options = {}) {
   const date = options.date || beijingDate();
   const channel = requiredChannel(options.channel);
@@ -177,8 +187,7 @@ async function createReadyProofUnlocked(root, options = {}) {
   const publicPngSha256 = sha256(publicPngBuffer);
   if (renderPngSha256 !== publicPngSha256) throw new Error(`${channel}公开PNG与统一渲染PNG不一致`);
   const htmlText = htmlBuffer.toString("utf8");
-  const expectedHref = channel === "game" ? `downloads/game/${date}.png` : `../downloads/minsheng/${date}.png`;
-  if (!htmlText.includes(date) || !htmlText.includes(expectedHref)) throw new Error(`${channel}渲染HTML的日期或下载链接不一致`);
+  if (!hasEditionDownload(htmlText, channel, date)) throw new Error(`${channel}渲染HTML的日期或下载链接不一致`);
   const readiness = await readJsonIfExists(paths.readiness) || { schemaVersion: 1, date, channels: {} };
   if (readiness.date !== date) throw new Error(`就绪证明日期 ${readiness.date} 与 ${date} 不一致`);
   readiness.channels[channel] = {

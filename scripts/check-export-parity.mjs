@@ -1,5 +1,5 @@
 // 日报导出一致性检查：证明线上 SHARD 外壳不改变日报导出结果。
-//   node scripts/check-export-parity.mjs [--channel=game|minsheng|both] [--baseline-ref=HEAD] [--scale=1] [--retries=4] [--keep]
+//   node scripts/check-export-parity.mjs [--channel=game|minsheng|both] [--baseline-ref=HEAD] [--scale=2] [--retries=4] [--keep]
 // 做法：用已安装技能里的真实 render.mjs（和每日制作用的是同一个导出器），分别对“基线树”（git archive <ref>）与“当前树”（本工作区）
 // 渲染最新一期，比较 HTML 快照的 sha256 与 PNG（先比哈希，不等再逐像素）。两者必须完全一致。
 // 只写系统临时目录：不碰 artifacts/ downloads/ data/，不获取租约，不检索新闻，不发布。结束清理（--keep 保留以便排查）。
@@ -14,7 +14,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
 const channels = args.channel && args.channel !== 'both' ? [args.channel] : ['game', 'minsheng'];
 const ref = args['baseline-ref'] || 'HEAD';
-const scale = args.scale || '1';
+const scale = args.scale || '2';
 const SKILLS = {
   game: path.join(os.homedir(), '.codex', 'skills', 'artifact-template-minecraft-daily-brief', 'scripts', 'render.mjs'),
   minsheng: path.join(os.homedir(), '.codex', 'skills', 'artifact-template-daily-brief', 'scripts', 'render.mjs')
@@ -22,8 +22,12 @@ const SKILLS = {
 // 导出器现在强制 SHARD 外观；基线也必须包含实际消费的外壳、主题和自托管字体。
 const PATHS = ['game', 'minsheng', 'app.js', 'styles.css', 'brand.css', 'site-shell.js', 'site', 'assets/fonts', 'brand-assets', 'game-brief-assets', 'data', 'scripts/game-lib.mjs', 'scripts/minsheng-lib.mjs', 'scripts/source-registry.mjs'];
 const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex');
-// 随机端口及 git archive / Windows 工作树的 CRLF 差异不代表页面变化；其余字节必须相同。
-const shaHtml = file => createHash('sha256').update(readFileSync(file, 'utf8').replace(/127\.0\.0\.1:\d+/g, '127.0.0.1:PORT').replace(/\r\n?/g, '\n')).digest('hex');
+// git archive / Windows 工作树换行符可能不同。离线 HTML 不能依赖临时服务器。
+function shaHtml(file) {
+  const html = readFileSync(file, 'utf8');
+  if (html.includes('127.0.0.1')) throw new Error('导出 HTML 含回环地址：' + file);
+  return createHash('sha256').update(html.replace(/\r\n?/g, '\n')).digest('hex');
+}
 
 for (const c of channels) if (!existsSync(SKILLS[c])) { console.error(`缺少导出器：${SKILLS[c]}`); process.exit(2); }
 const tmp = path.join(os.tmpdir(), `shard-parity-${Date.now()}`);
@@ -56,6 +60,8 @@ try {
       const brief = path.join(tree, channel === 'game' ? 'data' : path.join('data', 'minsheng'), `${date}.json`);
       const run = spawnSync(process.execPath, [SKILLS[channel], '--project-root', tree, '--brief', brief, '--html-out', path.join(dir, 'x.html'), '--png-out', path.join(dir, 'x.png'), '--scale', scale, '--validate', 'false'], { encoding: 'utf8', timeout: 600000 });
       if (run.status !== 0) throw new Error(`${channel}/${label} 导出失败：\n${(run.stderr || run.stdout).slice(-1500)}`);
+      const width = readFileSync(path.join(dir, 'x.png')).readUInt32BE(16);
+      if (width !== 1920 * Number(scale)) throw new Error(`${channel}/${label} PNG 宽度异常：${width}px`);
       return { html: path.join(dir, 'x.html'), png: path.join(dir, 'x.png') };
     };
     // 比较两张 PNG：返回 { same, detail }

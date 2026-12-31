@@ -12,6 +12,12 @@ await withFixtureTemp('springhues-b-preflight-', async base => {
   for (const channel of ['minsheng','game']) {
     const f = await makeReadyFixture(base,channel);
     const {root,date,now} = f;
+    const relative = (channel === 'game' ? '' : '../') + `downloads/${channel}/${date}.png`;
+    const button = href => `<a id="downloadPng" href="${href}">下载</a>`;
+    assert(ops.hasEditionDownload(button(relative), channel, date));
+    assert(!ops.hasEditionDownload(button('https://other.example/' + relative) + relative, channel, date));
+    assert(!ops.hasEditionDownload(button(relative), channel, '2000-01-01'));
+    assert(!ops.hasEditionDownload(button(relative), channel === 'game' ? 'minsheng' : 'game', date));
     const before = await treeHashes(root);
     const check = await preflightChannel(root,f);
     assert.equal(check.ok,true,JSON.stringify(check.reasons));
