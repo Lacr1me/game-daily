@@ -277,7 +277,8 @@ git push origin main
 ### 公开前端镜像
 
 - 仓库：https://github.com/Lacr1me/springhues-site ，分支 `site`。MIT 只覆盖前端代码，内容与作品保留权利（见仓库里的 `NOTICE.md`）。
-- `node scripts/sync-public-mirror.mjs` 会按 `HEAD` 准备前端文件、拷贝指定风格文档和镜像说明，重建本地镜像工作树并向 `site` 分支推送。只在授权同步且已确认目标镜像没有待保留修改时使用。
+- `node scripts/sync-public-mirror.mjs` 默认预览当前 `HEAD` 的公开文件清单，等同于显式传入 `--dry-run`。预览不联网、不访问本地镜像，也不包括未提交的改动。
+- 获得同步授权后使用 `node scripts/sync-public-mirror.mjs --push`。脚本在临时克隆中准备同一清单，核对暂存文件后向 `site` 分支推送。可用 `--mirror <路径>` 指定已有的本地镜像作为 Git 对象缓存，默认路径为 `.mirror/springhues-site`。不会更新或清空本地镜像。
 - 只同步前端、内容与构建所需脚本。后台 `admin/`、`supabase/`、`offline-homepage-editor/`、自动化与日报生产脚本、内部文档、`config/daily-execution-policy.json` 都不会进入镜像。
 - 线上部署仍由本仓库负责，镜像仓库不参与部署。
 

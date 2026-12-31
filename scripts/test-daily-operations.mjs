@@ -1,5 +1,5 @@
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { withFixtureTemp } from "./fixture-temp.mjs";
 import path from "node:path";
 import { runInNewContext } from "node:vm";
 import { CONTENT_CANDIDATE_TARGETS, acquireRunLease, appendResearchLedger as recordRaw, assertGameDealCoverage, assertReadyProof, createReadyProof, freezeSteamDiscovery as freezeRaw, initializeRunState as initRaw, mergeSourceAudits as mergeRaw, reconcileRunState as reconcileRaw, releaseRunLease, researchCompleteness } from "./daily-operations.mjs";
@@ -10,7 +10,7 @@ import { validateMinsheng, validateMinshengSourceAudit } from "./minsheng-lib.mj
 import { SOURCE_REGISTRY, canonicalSourceId, channelSections, requiredSourceIds, requiredSourceLabels } from "./source-registry.mjs";
 
 const projectRoot = process.cwd();
-const tempRoot = await mkdtemp(path.join(os.tmpdir(), "daily-operations-"));
+let tempRoot;
 
 // Each legacy test operation obtains its own explicit fixture lease. No production paths.
 const fixtureLeases = new Map();
@@ -35,7 +35,8 @@ async function mergeSourceAudits(root, date) { return mergeRaw(root,date,await f
 async function reconcileRunState(root,date) { return reconcileRaw(root,date,await fixtureLease(root,date)); }
 
 
-try {
+await withFixtureTemp("daily-operations-", async directory => {
+  tempRoot = directory;
   await testSourceAliasesAndAudit();
   await testResumableLedger();
   await testSemanticCandidateCompleteness();
@@ -49,9 +50,7 @@ try {
   await testTlsDegradedSuccess();
   await import("./test-prune-archive.mjs");
   console.log("日报运行状态、来源门禁、游戏规则和健康检查测试通过。");
-} finally {
-  console.log(`保留隔离测试夹具：${tempRoot}`);
-}
+});
 
 async function testSourceAliasesAndAudit() {
   assert(canonicalSourceId("新华社／新华网") === "xinhua", "新华社／新华网必须归一为新华网");

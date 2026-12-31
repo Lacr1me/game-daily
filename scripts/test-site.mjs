@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import { assertGameArchiveConsistency, assertManifestEdition, assertMinshengArchiveConsistency } from "./archive-consistency.mjs";
@@ -263,6 +264,24 @@ for (const file of ["index.html", "game/index.html", "minsheng/index.html", "por
   const excluded = /const PRIVATE = \[([\s\S]*?)\];/.exec(mirrorSrc);
   assert(excluded?.[1].includes('"offline-homepage-editor"'), '公开前端镜像必须排除本地编辑器');
   const keep = new Set([...setMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]));
+  // 禁止测试联网。即使指定了镜像目录，预览也只能读取当前仓库的 HEAD。
+  const preview = (...args) => spawnSync(process.execPath, ['scripts/sync-public-mirror.mjs', ...args], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, GIT_ALLOW_PROTOCOL: 'none' }
+  });
+  const implicit = preview();
+  const explicit = preview('--dry-run', '--mirror', 'scripts/test-site.mjs');
+  assert(implicit.status === 0 && explicit.status === 0, implicit.stderr || explicit.stderr);
+  assert(implicit.stdout === explicit.stdout && implicit.stdout.includes('未推送'), '镜像同步必须默认为离线预览');
+  const files = implicit.stdout.trim().split(/\r?\n/).slice(1);
+  for (const required of ['index.html', 'scripts/build-site.mjs', 'docs/shard-style.md', 'NOTICE.md']) {
+    assert(files.includes(required), `公开镜像缺少 ${required}`);
+  }
+  for (const file of files) {
+    assert(!/^(?:admin|supabase|offline-homepage-editor|data\/\.pending|\.github)\//.test(file), `误公开 ${file}`);
+    if (file.startsWith('scripts/')) assert(keep.has(file.slice(8)), `不应同步 ${file}`);
+  }
+  const conflict = preview('--push', '--dry-run');
+  assert(conflict.status !== 0 && conflict.stderr.includes('不能同时使用'), '互斥的镜像模式必须在执行前报错');
   const staticImportRe = /(?:^|\n)\s*import\s+(?:[^'"()]*?\s+from\s+)?['"](\.[^'"]+\.mjs)['"]/g;
   for (const name of keep) {
     const src = await readFile(path.join(root, 'scripts', name), 'utf8');

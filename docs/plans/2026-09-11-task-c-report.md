@@ -38,7 +38,7 @@
 
 ## 验证结果（全部为本地隔离，已通过）
 
-- `node scripts/test-publish-legacy-repro.mjs`：直接取基线 `6b34e7a` 两个发布脚本，在成功门禁替身下于正文 rename 后注入中断，确认索引为空且重跑报“草稿不存在”。这是旧版文件顺序故障复现，不是假称完整门禁已验证。
+- 当时用 `node scripts/test-publish-legacy-repro.mjs` 直接取基线 `6b34e7a` 两个发布脚本，在成功门禁替身下于正文 rename 后注入中断，确认索引为空且重跑报“草稿不存在”。这是旧版文件顺序故障复现，不是假称完整门禁已验证。该复现脚本已退役，现行回归见 `scripts/test-publish-recovery.mjs` 和 `scripts/test-publish-integration.mjs`。
 - `node scripts/test-publish-recovery.mjs`：35 个双频道写入/暂存/状态边界中断、恢复、重复恢复、正文/PNG/索引/损坏日志冲突通过；使用替身门禁，临时夹具保留。
 - `node scripts/test-publish-integration.mjs`：接入上述已提交 B 的 `preflightChannel`、`assertRunLease`、`queryRunState`、`updatePublicationState`；35 个边界恢复与重复恢复通过；错误租约、11:00前、PNG改动被拒绝；同一根目录双向成功频道正文/PNG/索引/状态保持不变；暂存后租约过期时索引不提交，新租约持有人可接续同一事务。测试来源、渲染和视觉证据均是明确标注的合成夹具，不能用于生产。
 - `node scripts/test-health-evidence.mjs`：限定频道、旧 JSON 200、错误 PNG、错误页面日期、错误提交、单频道失败和镜像失败通过。HTTP、浏览器、Pages 均为注入替身。

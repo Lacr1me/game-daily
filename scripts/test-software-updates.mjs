@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { access, readFile, mkdir, writeFile, mkdtemp, rm, cp } from 'node:fs/promises';
+import { access, readFile, mkdir, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { verifyPublishedMedia } from './public-media.mjs';
 
 const relativeManifest = 'updates/simple-download-windows/latest.json';
 const exactFields = ['schemaVersion','appId','channel','platform','architecture','version','releaseId','releaseCreatedAtUtc','publishedAtUtc','notes','installerUrl','fileName','size','sha256','releasePageUrl'];
@@ -112,12 +113,54 @@ async function selfTest() {
   const directory = await mkdtemp(path.join(tmpdir(), 'simple-download-update-'));
   try {
     // Execute the real build script in a small isolated source tree, never alter production dist.
-    for (const name of ['site','vendor','works','assets/hero/web','assets/fonts','messages','privacy','game','minsheng','game-brief-assets','brand-assets','data','downloads','updates/simple-download-windows']) await mkdir(path.join(directory,name),{recursive:true});
+    for (const name of ['site','vendor','works','assets/hero/web','assets/fonts','messages','privacy','game','minsheng','game-brief-assets','brand-assets','data/minsheng','data/.pending','downloads/game','downloads/minsheng','updates/simple-download-windows']) await mkdir(path.join(directory,name),{recursive:true});
     for (const name of ['index.html','home.css','portal-data.js','portal.css','portal.js','THIRD-PARTY-NOTICES.txt','message-config.js','message-client.js','styles.css','brand.css','site-shell.js','app.js']) await writeFile(path.join(directory,name),'');
     await writeFile(path.join(directory,relativeManifest),JSON.stringify(value)); await writeFile(path.join(directory,'site/works.json'),JSON.stringify(works));
+    const fixture = (name, content) => writeFile(path.join(directory, name), content);
+    const output = path.join(directory, 'dist');
+    const oldStats = {visits: 8, visitors: 8, updated: '2026-01-01T00:00:00Z'};
+    await fixture('data/scene-stats.json', JSON.stringify(oldStats));
+    await fixture('data/resources.json', '{}');
+    await fixture('data/embedded.js', '// game-brief-assets/draft.jpg');
+    await fixture('data/.pending/draft.json', '{"image":"game-brief-assets/draft.jpg"}');
+    await fixture('data/2099-01-01.json', '{"image":"game-brief-assets/draft.jpg"}');
+    await fixture('game-brief-assets/draft.jpg', 'unpublished');
+    await fixture('game-brief-assets/news.jpg', 'news');
+    await fixture('game-brief-assets/static.webp', 'static');
+    await fixture('game/index.html', '<img src="../game-brief-assets/static.webp?v=1">');
+    for (const [channel, dir, date] of [['game', 'data', '2026-10-17'], ['minsheng', 'data/minsheng', '2026-10-18']]) {
+      const file = dir + '/' + date + '.json';
+      await fixture(dir + '/index.json', JSON.stringify({editions: [{date, file}]}));
+      await fixture(file, channel === 'game' ? '{"news":[{"image":"game-brief-assets/news.jpg"}]}' : '{}');
+      await fixture('downloads/' + channel + '/' + date + '.png', channel);
+      await fixture('downloads/' + channel + '/2099-01-01.png', 'draft');
+    }
     const builder = path.join(path.dirname(fileURLToPath(import.meta.url)), 'build-site.mjs');
-    const build = spawnSync(process.execPath,[builder],{cwd:directory,encoding:'utf8'});
-    assert.equal(build.status,0,build.stderr); checks++;
+    const buildFixture = async counter => {
+      // Exercise the CLI with deterministic upstream data, even on an offline runner.
+      const stub = 'globalThis.fetch = async () => Response.json(' + JSON.stringify(counter) + ');';
+      const build = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(stub), builder], {cwd: directory, encoding: 'utf8'});
+      assert.equal(build.status, 0, build.stderr); checks++;
+      return JSON.parse(await readFile(path.join(output, 'data/scene-stats.json'), 'utf8'));
+    };
+    assert.deepEqual(await buildFixture({count: '1,23'}), oldStats); checks++;
+    const counters = await buildFixture({count: '1,234', count_unique: '1,111'});
+    assert.equal(counters.visits, 1234); checks++;
+    assert.equal(counters.visitors, 1111); checks++;
+    const visitors = await buildFixture({count: '2,345'});
+    assert.equal(visitors.visitors, 2345); checks++;
+    await verifyPublishedMedia(output); checks++;
+    for (const name of ['downloads/game/2026-10-17.png', 'downloads/minsheng/2026-10-18.png', 'game-brief-assets/static.webp', 'game-brief-assets/news.jpg']) {
+      await access(path.join(output, name)); checks++;
+    }
+    for (const name of ['downloads/game/2099-01-01.png', 'downloads/minsheng/2099-01-01.png', 'game-brief-assets/draft.jpg', 'data/2099-01-01.json']) {
+      const extra = path.join(output, name);
+      await assert.rejects(access(extra), {code: 'ENOENT'}); checks++;
+      await writeFile(extra, 'draft');
+      await assert.rejects(verifyPublishedMedia(output), error => error.message.includes(name)); checks++;
+      await rm(extra);
+    }
+    await assert.rejects(access(path.join(output, 'data/.pending')), {code: 'ENOENT'}); checks++;
     await verifySoftwareUpdates(path.join(directory,'dist'),{requireManifest:true,sourceRoot:directory}); checks++;
     await rm(path.join(directory,'dist',relativeManifest));
     await assert.rejects(() => verifySoftwareUpdates(path.join(directory,'dist'),{sourceRoot:directory})); checks++;

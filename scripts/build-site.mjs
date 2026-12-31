@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { androidDownloadUrl, stageAndroidDownload } from "./android-download.mjs";
 import { validateAndroidUpdate } from "./test-android-updates.mjs";
 import { parseCount } from "../works/springhues-bookstore/src/stats.js";
+import { copyPublishedMedia } from "./public-media.mjs";
 
 const BUNDLED_WORK_FILES = ["index.html", "prompt.txt", "THIRD-PARTY-NOTICES.txt"];
 const DEV_WORK_ENTRIES = new Set(["build.mjs", "README.md", "SOURCES.md", "kit", "src"]);
@@ -54,9 +55,12 @@ export async function buildSite(root = process.cwd()) {
   await cp(path.join(root, "privacy"), path.join(output, "privacy"), { recursive: true });
   await cp(path.join(root, "game"), path.join(output, "game"), { recursive: true });
   await cp(path.join(root, "minsheng"), path.join(output, "minsheng"), { recursive: true });
-  await cp(path.join(root, "game-brief-assets"), path.join(output, "game-brief-assets"), { recursive: true });
   await cp(path.join(root, "brand-assets"), path.join(output, "brand-assets"), { recursive: true });
-  await cp(path.join(root, "data"), path.join(output, "data"), { recursive: true });
+  for (const dir of ["site", "vendor", "updates", "assets/hero/web", "assets/fonts"]) {
+    await cp(path.join(root, dir), path.join(output, dir), { recursive: true });
+  }
+  await copyWorks(path.join(root, "works"), path.join(output, "works"));
+  await copyPublishedMedia(root, output);
   // 场景页的访问快照：构建时取一次最新数字；取不到就沿用仓库里的旧快照，不影响构建。
   try {
     const response = await fetch("https://springhues.goatcounter.com/counter/TOTAL.json", {
@@ -77,11 +81,6 @@ export async function buildSite(root = process.cwd()) {
   } catch {
     // 网络不可用或返回值不合法时保留已复制的旧快照。
   }
-  await cp(path.join(root, "downloads"), path.join(output, "downloads"), { recursive: true });
-  for (const dir of ["site", "vendor", "updates", "assets/hero/web", "assets/fonts"]) {
-    await cp(path.join(root, dir), path.join(output, dir), { recursive: true });
-  }
-  await copyWorks(path.join(root, "works"), path.join(output, "works"));
   // 官网副本使用中文文件名；App 更新仍读取原 GitHub 下载地址。
   const siteWorks = JSON.parse(await readFile(path.join(output, "site/works.json"), "utf8"));
   const androidWork = siteWorks.works.find(work => work.slug === "simple-download-android");
@@ -96,7 +95,6 @@ export async function buildSite(root = process.cwd()) {
   // 防止把 5MB 原图或其他大文件带进 dist
   const oversize = await findOver(path.join(output, "assets"), 1024 * 1024);
   if (oversize.length) throw new Error("dist/assets 含过大文件：" + oversize.join(", "));
-  await rm(path.join(output, "data", ".pending"), { recursive: true, force: true });
   await writeFile(path.join(output, ".nojekyll"), "", "utf8");
   console.log(`Built static site at ${output}`);
 }

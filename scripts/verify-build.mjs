@@ -1,5 +1,6 @@
 import { verifySoftwareUpdates } from "./test-software-updates.mjs";
 import { verifyAndroidUpdates } from "./test-android-updates.mjs";
+import { verifyPublishedMedia } from "./public-media.mjs";
 import { access, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { assertGameArchiveConsistency, assertManifestEdition, assertMinshengArchiveConsistency } from "./archive-consistency.mjs";
@@ -12,6 +13,7 @@ await import("../portal-data.js");
 
 const root = process.cwd();
 const output = path.join(root, "dist");
+await verifyPublishedMedia(output);
 await verifySoftwareUpdates(output, { sourceRoot: root });
 await verifyAndroidUpdates(output, { sourceRoot: root });
 for (const file of ["brand.css", "portal.css", "site-shell.js"]) await access(path.join(output, file));
