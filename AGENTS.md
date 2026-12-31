@@ -13,7 +13,7 @@
 - 只读审计、规则文档修改：读取相关文档、脚本接口和配置即可，不初始化当天运行、不获取生产租约、不检索新闻、不生成或发布日报。
 - 代码或视觉任务：按实际影响范围读取源码与相关模板，使用手册的“验证映射”。视觉任务另遵守用户的全局 UI 学习要求。
 - 网站交接、作品增改、发布软件安装包、提交上线：先读 `docs/HANDOFF.md`（含仓库清单、Release 流程、提交与回滚步骤、已知问题）。
-- 视觉/页面样式任务：先读 `docs/shard-style.md` 与 `site/css/shard-theme.css`，新页面按其模板，完成后运行 `scripts/check-shard-style.mjs`。日报页导出消费 `styles.css`、`minsheng/*.css`、`brand.css`、`site-shell.js`、两个 `app.js` 与两个频道 HTML，这些不得修改，线上外壳只能走 `site/boot.js` 门控的新外壳，改完另运行 `scripts/check-export-parity.mjs`。
+- 视觉/页面样式任务：先读 [SHARD 风格规范](docs/shard-style.md#11-日报页特别约束摘要) 与 `site/css/shard-theme.css`。日报导出器启用 SHARD 外壳，样式按实际改动路径检查，涉及导出时按规范比对受影响频道。
 - 自动化提示词只保留频道、入口、阶段目标和必要限制；详细流程不得复制到提示词或模板技能中。
 
 ## 事实来源与职责
@@ -39,14 +39,14 @@
 | `game/index.html`、根级 `app.js`、`styles.css` | 游戏日报 |
 | `minsheng/` | 民生日报；保留 aligned-layout.css 引用及 mobile-fix.css 导出关键规则 |
 | `brand.css`、`brand-assets/` | 共用品牌；图片控制宽高，保留 Logo 比例与透明度 |
-| `data/index.json`、`data/minsheng/index.json` | 游戏、民生正式索引，只由发布脚本更新；只保留最近 7 期，旧期次由 `scripts/prune-archive.mjs` 移除 |
+| `data/index.json`、`data/minsheng/index.json` | 游戏、民生正式索引，由发布事务增加期次，裁剪脚本在发布后按明确频道过滤索引；只保留最近 7 期，旧期次由 `scripts/prune-archive.mjs` 移除 |
 | `data/YYYY-MM-DD.json`、`data/minsheng/YYYY-MM-DD.json` | 正式正文，不以新候选覆盖已发布期次；只保留最近 7 期 |
 | `data/.pending/` | 游戏候选；民生位于其 minsheng 子目录；Git 忽略 |
 | `downloads/game/`、`downloads/minsheng/` | 正式公开 3840px PNG，发布时提交 Git；只保留最近 7 期 |
 | `game-brief-assets/` | 每期游戏图片，新图必须使用当天日期文件名前缀；只保留最近 7 期引用的图片 |
 | `artifacts/operations/` | 当天状态、账本、审计、冻结清单、readiness、渲染和健康证据；不得清理未完成运行 |
 | `scripts/` | 运行状态、内容/归档校验、渲染前后验证、发布、构建、健康与维护入口；详细命令见手册 |
-| `data/embedded.js`、`dist/` | 分别由 build-embedded.mjs、build-site.mjs 生成，禁止手改 |
+| `data/embedded.js`、`dist/` | 分别由 build-embedded.mjs、build-site.mjs 生成，禁止手改。build-site 会先递归删除并重建目标 dist，已有产物或活动制作时用含待验改动的隔离工作树 |
 | `messages/`、`admin/messages/`、`privacy/`、`supabase/` | 公开留言、无公开入口的后台、隐私说明和服务端 |
 | `offline-homepage-editor/` | 独立离线编辑器，仅浏览器本地保存，不自动修改正式首页 |
 | `.github/workflows/` | Pages 和日志工作流；推送 main 可触发生产部署 |
@@ -65,6 +65,7 @@
 
 ## 运行与权限边界
 
+- 正式发布与裁剪按手册核对频道、当日租约和门禁。只读复核用 `scripts/daily-preflight.mjs --date=YYYY-MM-DD --channel=game --require-ready=true`（民生换 `minsheng`）。发布入口只接受显式 `--run-id=ID` 和可选日期。清理先按同一频道预览，确认后再加 `--apply`。
 - 固定 `Asia/Shanghai`、当天 11:00 的 `publishAt`；11:00 前禁止发布。当前三个任务的调度以手册记录和实际配置为准，普通制作不得改调度或新增 heartbeat。
 - 所有每日写入由持有同日租约的任务顺序执行；按手册续租、收尾和释放。共享状态命令可能读取/更新双频道汇总，不授权制作另一频道。
 - 按真实状态连续推进；检查点是落盘进度，不是停止条件。门禁失败禁止发布该频道，允许继续诊断和授权范围内修复。

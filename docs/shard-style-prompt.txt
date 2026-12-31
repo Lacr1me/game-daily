@@ -14,7 +14,7 @@
 3. 不引入任何 CDN、第三方动画库、字体或图标库；动效只用 WAAPI 和 site/js/core/tween.js，必须尊重 prefers-reduced-motion，失败时退化为普通跳转 / 静态显示。
 4. 无障碍：正文对比度 ≥4.5:1，所有可交互元素有可见焦点（切角元素用内描边 outline-offset:-6px 加底色翻转），触控目标 ≥44px，键盘可达，各宽度无横向滚动。
 5. 不得链接 admin/ 下任何页面；不得改 message-config.js、message-client.js、supabase/、data/、downloads/、config/、.github/。
-6. 日报页（game/、minsheng/）的 HTML / PNG 由导出器同源渲染：不得修改 styles.css、brand.css、site-shell.js、两个 app.js、minsheng/*.css 和两个日报 HTML 的正文；线上外壳只能通过 site/css/pages-daily.css（全部以 html.shard-live 开头）叠加，只改颜色 / 边框颜色 / 圆角 / 切角，不改字号、行高、padding、网格和 .story 的高度；改完必须运行 node scripts/check-export-parity.mjs。
+6. 日报页（game/、minsheng/）的 HTML / PNG 由导出器同源渲染：不得修改 styles.css、brand.css、site-shell.js、两个 app.js、minsheng/*.css 和两个日报 HTML 的正文；线上外壳只能通过 site/css/pages-daily.css（全部以 html.shard-live 开头）叠加，只改颜色 / 边框颜色 / 圆角 / 切角，不改字号、行高、padding、网格和 .story 的高度；改了日报页、共享外壳或导出依赖后，按 docs/shard-style.md 第 11 节对受影响频道运行 check-export-parity；两个导出器都会强制启用 SHARD。
 7. 不要 commit、push，不要运行日报生产、渲染写入 artifacts/、获取租约或发布。
 
 完成后依次运行并把结果贴给我（任何一项失败先修复再汇报）：

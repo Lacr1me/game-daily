@@ -23,7 +23,7 @@
 3. 不引入任何 CDN、第三方动画库、字体或图标库；动效只用 WAAPI 和 site/js/core/tween.js，必须尊重 prefers-reduced-motion，失败时退化为普通跳转 / 静态显示。
 4. 无障碍：正文对比度 ≥4.5:1，所有可交互元素有可见焦点（切角元素用内描边 outline-offset:-6px 加底色翻转），触控目标 ≥44px，键盘可达，各宽度无横向滚动。
 5. 不得链接 admin/ 下任何页面；不得改 message-config.js、message-client.js、supabase/、data/、downloads/、config/、.github/。
-6. 日报页（game/、minsheng/）的 HTML / PNG 由导出器同源渲染：不得修改 styles.css、brand.css、site-shell.js、两个 app.js、minsheng/*.css 和两个日报 HTML 的正文；线上外壳只能通过 site/css/pages-daily.css（全部以 html.shard-live 开头）叠加，只改颜色 / 边框颜色 / 圆角 / 切角，不改字号、行高、padding、网格和 .story 的高度；改完必须运行 node scripts/check-export-parity.mjs。
+6. 日报页（game/、minsheng/）的 HTML / PNG 由导出器同源渲染：不得修改 styles.css、brand.css、site-shell.js、两个 app.js、minsheng/*.css 和两个日报 HTML 的正文；线上外壳只能通过 site/css/pages-daily.css（全部以 html.shard-live 开头）叠加，只改颜色 / 边框颜色 / 圆角 / 切角，不改字号、行高、padding、网格和 .story 的高度；改了日报页、共享外壳或导出依赖后，按 docs/shard-style.md 第 11 节对受影响频道运行 check-export-parity；两个导出器都会强制启用 SHARD。
 7. 不要 commit、push，不要运行日报生产、渲染写入 artifacts/、获取租约或发布。
 
 完成后依次运行并把结果贴给我（任何一项失败先修复再汇报）：
@@ -350,14 +350,14 @@
 
 首页作品墙由 `site/works.json` 驱动，筛选栏、计数、命令面板都从清单生成。
 
-**现状（第二轮精简后）**：筛选栏共 5 项 = `all`（全部，由代码提供）+ 4 个分类。
+筛选栏由代码提供的 `all`（全部）与清单中的分类组成。作品数量随清单自动更新。
 
-| 分类 id | 名称 | 默认载体 | 作品数 |
-| --- | --- | --- | --- |
-| `software` | 软件工具 | `window` | 2 |
-| `game` | 游戏资源 | `shard` | 1 |
-| `web` | 网页设计 | `browser` | 1 |
-| `daily` | 每日简报 | `page` | 2 |
+| 分类 id | 名称 | 默认载体 |
+| --- | --- | --- |
+| `software` | 软件工具 | `window` |
+| `game` | 游戏资源 | `shard` |
+| `web` | 网页设计 | `browser` |
+| `daily` | 每日简报 | `page` |
 
 载体共 5 种：`phone`（手机屏）、`window`（桌面窗口）、`page`（日报纸页）、`shard`（切角碎片）、`browser`（带地址栏的浏览器窗口）。Android 作品属于 `software` 分类，但要显式写 `"carrier": "phone"` 才会用手机外形；Windows 软件用分类默认的 `window`；日报用 `page`；网页设计用 `browser`；游戏用 `shard`。载体名称未知时回退 `shard`（旧版里出现过的 `cartridge`、`tab`、`disc` 现在都回退为 `shard`，不是独立载体）。旧站的 `android / windows / mod` 分类链接由 `site/js/core/category.js` 的别名表映射到现分类。
 
@@ -384,14 +384,14 @@
 
 ## 11. 日报页特别约束摘要
 
-日报 HTML / PNG 是“导出同源”的：每日制作用已安装技能里的 `render.mjs` 打开**真实线上页** `game/?date=…` 或 `minsheng/?date=…`，冻结 `Date`，把页面上下文里的规范 CSS 内联后整页截图。所以线上页怎么改，PNG 就可能怎么变。
+日报 HTML / PNG 是“导出同源”的：每日制作用已安装技能里的 `render.mjs` 打开由本地服务提供的频道页 `game/?date=…` 或 `minsheng/?date=…`，冻结 `Date`，把页面上下文里的规范 CSS 内联后整页截图。所以线上页怎么改，PNG 就可能怎么变。
 
 - **导出消费、不可修改**：`styles.css`、`minsheng/styles.css`、`brand.css`、`minsheng/mobile-fix.css`、`minsheng/aligned-layout.css`、`minsheng/message-link.css`、`site-shell.js`、根级 `app.js`、`minsheng/app.js`，以及 `game/index.html`、`minsheng/index.html` 的正文结构（这两个 HTML 只允许在 `<head>` 末尾追加外壳引用，且写在同一行以免多出空白节点）。`site-shell.js` 与 `brand.css` 同时被 `admin/` 使用，所以也保持字节不变，它们的 `?v=` 戳不动。
-- **导出运行时不启用外壳**：`site/boot.js` 第一行判断 `Date.name !== 'Date'`（导出器把 `Date` 换成了 `FixedDate`）就直接返回，页面不会带 `html.shard-live`，`shell.js` 立即退出（零 DOM、零副作用），`shard-theme.css` 与 `pages-daily.css` 的规则因为全部以 `html.shard-live` 开头而不生效。`__SHARD_FORCE__` 只供本地验收脚本注入。
+- 两个导出器从本地站点渲染，在冻结 Date 后注入 `__SHARD_FORCE__` 启用 SHARD，并内联 `site/css/tokens.css`、`shard-theme.css`、`pages-daily.css` 和引用的本地字体。 `site/boot.js` 仅在冻结 Date 且未设置强制标志时提前退出。
 - **线上外壳层的权限**：`site/css/pages-daily.css` 只能改颜色、背景、边框颜色、`border-radius → 0`、切角 `clip-path`、页首页脚与外壳；不能改字体、字号、行高、`padding`、列宽、网格，不能碰 `.story`、`.metric`、`.news-column` 的高度相关属性。民生页桌面（≥1501px）的逐行对齐（`alignStoryRows()`）与 ≤1180px / ≤720px 的 `height: auto !important` 重置必须在线上同时有效；导出关键样式继续保留在 `minsheng/mobile-fix.css`。
 - **夜间**：日报正文保持冷白纸面（画在 `main::before` 上，不改变任何盒子尺寸）。理由是日报本质是可打印成品，且有大量硬编码浅色。
 - **不能动的行为**：`?date=YYYY-MM-DD` 的有效 / 无效 / 未到发布时刻回退；`#downloadPng` 指向当前期 PNG 并带 `download`；外链 `rel="noopener noreferrer"`；原始来源链接；民生“（来自于外网）”标识；归档弹窗；`publishAt` 过滤。
-- **守卫**：`node scripts/check-export-parity.mjs --channel=both` 用真实导出器分别渲染“基线（`git archive HEAD`）”与“当前树”，要求 HTML 快照和 PNG 完全一致；只写系统临时目录。改了导出器或日报页之后必须重跑。
+- 按受影响频道运行 `node scripts/check-export-parity.mjs --channel=game` 或 `--channel=minsheng`，共享导出依赖改动使用 `--channel=both`。它比较规范化端口、换行后的 HTML，以及 PNG 字节或解码后的尺寸和像素。正式公开 PNG 仍须与对应的 3840px 渲染原件哈希一致。 基线来自 `git archive`，当前树和基线使用同一套已安装导出器。
 
 ## 12. 验收自检清单与命令
 
@@ -407,6 +407,8 @@
 - [ ] 日报页：导出消费文件无改动（`git diff --name-only` 里没有它们），`check-export-parity` 一致。
 - [ ] 读过 4 页 × 日 / 夜 × 桌面 / 手机的截图（`.agents/tasks/site-redesign/screenshots/pages/`）。
 
+局部样式检查把本次改动的 HTML/CSS 实际路径传给 `node scripts/check-shard-style.mjs`，修改共享 token 或检查器时运行无参数检查（含跨文件 token 比对）。
+
 命令（在仓库根执行）：
 
 ```powershell
@@ -415,7 +417,7 @@ node scripts/test-site.mjs                             # 站点单测（含 test
 node scripts/test-messages.mjs                         # 留言系统与隐私说明
 node scripts/verify-home-redesign.mjs --section=pages  # 子页面浏览器验收（需要本机 Edge；--section=all 含首页全部分区）
 node scripts/check-export-parity.mjs --channel=both    # 日报导出一致性（仅日报页相关改动需要）
-node scripts/build-site.mjs; node scripts/verify-build.mjs   # 构建与产物校验（运行前确认 dist 不存在，跑完删除 dist）
+node scripts/build-site.mjs; node scripts/verify-build.mjs   # 构建与产物校验（在含待验改动且无既有 dist 的隔离工作树中运行）
 git diff --check
 ```
 `check-shard-style.mjs` 检查：非零圆角、命名色、`NO_HEX` 文件（`pages-messages.css`、`pages-privacy.css`）里的十六进制色值、`pages-daily.css` / `shard-theme.css` 里未以 `html.shard-live` 开头的规则、未定义的 `var(--x)`、tokens.css 与 shard-theme.css 的 token 值是否一致、页面是否引用 `shard-theme.css`、`site/` 资源的 `?v=` 是否等于 `SHARD_VERSION`。`brand.css`、`styles.css`、`minsheng/*.css`、`portal.css`、`home.css`、`admin/` 属于被日报导出或后台消费的旧样式，不扫描也不修改。
