@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { androidDownloadUrl, stageAndroidDownload } from "./android-download.mjs";
 import { validateAndroidUpdate } from "./test-android-updates.mjs";
+import { parseCount } from "../works/springhues-bookstore/src/stats.js";
 
 const BUNDLED_WORK_FILES = ["index.html", "prompt.txt", "THIRD-PARTY-NOTICES.txt"];
 const DEV_WORK_ENTRIES = new Set(["build.mjs", "README.md", "SOURCES.md", "kit", "src"]);
@@ -63,15 +64,18 @@ export async function buildSite(root = process.cwd()) {
     });
     if (response.ok) {
       const raw = await response.json();
+      const visits = parseCount(raw.count);
+      if (visits === null) throw new Error("Invalid GoatCounter response");
+      const visitors = parseCount(raw.count_unique) ?? visits;
       const snapshot = {
-        visits: Number(raw.count) || 0,
-        visitors: Number(raw.count_unique) || 0,
+        visits,
+        visitors,
         updated: new Date().toISOString().replace(/\.\d+Z$/, "Z")
       };
       await writeFile(path.join(output, "data", "scene-stats.json"), JSON.stringify(snapshot, null, 2) + "\n", "utf8");
     }
   } catch {
-    // 网络不可用时保留已复制的旧快照。
+    // 网络不可用或返回值不合法时保留已复制的旧快照。
   }
   await cp(path.join(root, "downloads"), path.join(output, "downloads"), { recursive: true });
   for (const dir of ["site", "vendor", "updates", "assets/hero/web", "assets/fonts"]) {

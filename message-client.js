@@ -1,10 +1,17 @@
 export const MESSAGE_LIMITS = Object.freeze({ nickname: 20, content: 300, reply: 500 });
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
 
 export function codePointLength(value) { return Array.from(value).length; }
 export function normalizeNickname(value) { return String(value ?? "").normalize("NFKC").trim().replace(/\s+/gu, " "); }
 export function normalizeContent(value) { return String(value ?? "").normalize("NFKC").replace(/\r\n?/gu, "\n").trim(); }
 
 export function validateMessage(input) {
+  if (CONTROL_CHARACTERS.test(input?.nickname)) {
+    return { ok: false, code: "INVALID_NICKNAME", message: "昵称包含不支持的字符。" };
+  }
+  if (CONTROL_CHARACTERS.test(input?.content)) {
+    return { ok: false, code: "INVALID_CONTENT", message: "留言包含不支持的字符。" };
+  }
   const nickname = normalizeNickname(input?.nickname);
   const content = normalizeContent(input?.content);
   if (codePointLength(nickname) < 1 || codePointLength(nickname) > MESSAGE_LIMITS.nickname) {

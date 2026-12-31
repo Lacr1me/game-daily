@@ -1,4 +1,4 @@
-import { callSupabaseRpc, jsonResponse, rejectDisallowedOrigin } from "../_shared/http.js";
+import { callSupabaseRpc, jsonResponse, withAllowedOrigin } from "../_shared/http.js";
 
 function encodeCursor(item) {
   return btoa(JSON.stringify({ approvedAt: item.approved_at, id: item.id }))
@@ -19,10 +19,7 @@ function decodeCursor(value) {
   }
 }
 
-Deno.serve(async (request) => {
-  const gate = rejectDisallowedOrigin(request);
-  if (gate.response) return gate.response;
-  const origin = gate.origin;
+Deno.serve(withAllowedOrigin(async (request, origin) => {
   if (request.method !== "GET") {
     return jsonResponse(405, { error: { code: "METHOD_NOT_ALLOWED", message: "仅支持 GET。" } }, origin, { Allow: "GET, OPTIONS" });
   }
@@ -39,7 +36,7 @@ Deno.serve(async (request) => {
     p_cursor_id: cursor.id
   });
   if (!result.ok || !Array.isArray(result.data)) {
-    console.error("list_approved_messages_internal failed", result.status, result.data);
+    console.error("list_approved_messages_internal failed", result.status);
     return jsonResponse(500, { error: { code: "LIST_FAILED", message: "留言暂时无法读取，请稍后重试。" } }, origin);
   }
 
@@ -56,4 +53,4 @@ Deno.serve(async (request) => {
   }));
   const nextCursor = hasMore && rows.length ? encodeCursor(rows.at(-1)) : null;
   return jsonResponse(200, { items, nextCursor }, origin);
-});
+}));

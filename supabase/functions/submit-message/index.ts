@@ -1,12 +1,9 @@
-import { callSupabaseRpc, clientIp, hmacSha256, jsonResponse, parseCsv, readEnv, rejectDisallowedOrigin } from "../_shared/http.js";
+import { callSupabaseRpc, clientIp, hmacSha256, jsonResponse, parseCsv, readEnv, withAllowedOrigin } from "../_shared/http.js";
 import { validateMessageInput } from "../_shared/validation.js";
 
 const MAX_BODY_BYTES = 4096;
 
-Deno.serve(async (request) => {
-  const gate = rejectDisallowedOrigin(request);
-  if (gate.response) return gate.response;
-  const origin = gate.origin;
+Deno.serve(withAllowedOrigin(async (request, origin) => {
   if (request.method !== "POST") {
     return jsonResponse(405, { error: { code: "METHOD_NOT_ALLOWED", message: "仅支持 POST。" } }, origin, { Allow: "POST, OPTIONS" });
   }
@@ -41,6 +38,12 @@ Deno.serve(async (request) => {
   }
 
   const ip = clientIp(request);
+  if (!ip) {
+    console.error("Trusted client IP unavailable");
+    return jsonResponse(503, { error: { code: "SERVICE_UNAVAILABLE", message: "服务暂未就绪，请稍后重试。" } }, origin);
+  }
+  const allowedHostnames = new Set(parseCsv(readEnv("TURNSTILE_ALLOWED_HOSTNAMES")));
+  const rateLimitSecret = readEnv("RATE_LIMIT_SECRET");
   const turnstile = new URLSearchParams({
     secret: readEnv("TURNSTILE_SECRET_KEY"),
     response: turnstileToken,
@@ -48,17 +51,19 @@ Deno.serve(async (request) => {
   });
   let turnstileResult;
   try {
-    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: turnstile });
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST", body: turnstile, signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) throw new Error("Turnstile unavailable");
     turnstileResult = await response.json();
   } catch {
     return jsonResponse(503, { error: { code: "TURNSTILE_UNAVAILABLE", message: "验证服务暂时不可用，请稍后重试。" } }, origin);
   }
-  const allowedHostnames = new Set(parseCsv(readEnv("TURNSTILE_ALLOWED_HOSTNAMES")));
-  if (!turnstileResult?.success || !allowedHostnames.has(turnstileResult.hostname)) {
+  if (turnstileResult?.success !== true || turnstileResult.action !== "submit_message" || !allowedHostnames.has(turnstileResult.hostname)) {
     return jsonResponse(403, { error: { code: "TURNSTILE_FAILED", message: "人机验证失败，请重试。" } }, origin);
   }
 
-  const submitterHash = await hmacSha256(ip, readEnv("RATE_LIMIT_SECRET"));
+  const submitterHash = await hmacSha256(ip, rateLimitSecret);
   const inserted = await callSupabaseRpc("submit_message_internal", {
     p_nickname: validated.nickname,
     p_content: validated.content,
@@ -68,8 +73,8 @@ Deno.serve(async (request) => {
     if (inserted.text.includes("MESSAGE_RATE_LIMITED")) {
       return jsonResponse(429, { error: { code: "RATE_LIMITED", message: "提交过于频繁，请十分钟后再试。" } }, origin, { "Retry-After": "600" });
     }
-    console.error("submit_message_internal failed", inserted.status, inserted.data);
+    console.error("submit_message_internal failed", inserted.status);
     return jsonResponse(500, { error: { code: "SUBMIT_FAILED", message: "留言暂时无法提交，请稍后重试。" } }, origin);
   }
   return jsonResponse(202, { ok: true, status: "pending" }, origin);
-});
+}));

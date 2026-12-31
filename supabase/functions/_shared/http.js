@@ -1,6 +1,10 @@
+import { isIP } from "node:net";
+
+class ConfigurationError extends Error {}
+
 export function readEnv(name) {
   const value = globalThis.Deno?.env?.get(name);
-  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  if (!value) throw new ConfigurationError(`Missing required environment variable: ${name}`);
   return value;
 }
 
@@ -53,7 +57,7 @@ export function jsonResponse(status, body, origin, extraHeaders = {}) {
 export function rejectDisallowedOrigin(request) {
   let origin = null;
   try { origin = allowedOrigin(request); } catch (error) {
-    return { origin: null, response: jsonResponse(503, { error: { code: "SERVER_NOT_CONFIGURED", message: error.message } }, null) };
+    return { origin: null, response: serviceFailure(error, null) };
   }
   if (!origin) {
     return { origin: null, response: jsonResponse(403, { error: { code: "ORIGIN_NOT_ALLOWED", message: "请求来源不受信任。" } }, null) };
@@ -64,10 +68,49 @@ export function rejectDisallowedOrigin(request) {
   return { origin, response: null };
 }
 
+export function serviceFailure(error, origin) {
+  const misconfigured = error instanceof ConfigurationError;
+  // 只记录受控的配置错误或异常类型，避免记录请求正文、令牌及来源 IP。
+  console.error("Edge service unavailable", misconfigured ? error.message : error?.name);
+  const code = misconfigured ? "SERVER_NOT_CONFIGURED" : "SERVICE_UNAVAILABLE";
+  return jsonResponse(503, { error: { code, message: "服务暂未就绪，请稍后重试。" } }, origin);
+}
+
+export function withAllowedOrigin(handler) {
+  return async (request) => {
+    const { origin, response } = rejectDisallowedOrigin(request);
+    if (response) return response;
+    try {
+      return await handler(request, origin);
+    } catch (error) {
+      return serviceFailure(error, origin);
+    }
+  };
+}
+
+// 部署前确认网关覆盖该头且无绕开网关的入口。托管 Supabase 默认只接受
+// CF-Connecting-IP。其他代理用 TRUSTED_CLIENT_IP_HEADER 指定唯一可信头，
+// 仅当最后一跳保证把真实客户端地址追加到最右侧时才能选 x-forwarded-for。
 export function clientIp(request) {
-  return (request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown")
-    .split(",")[0]
-    .trim();
+  const env = globalThis.Deno?.env;
+  const hosted = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/iu.test(env?.get("SUPABASE_URL") || "");
+  const header = (env?.get("TRUSTED_CLIENT_IP_HEADER") ?? (hosted ? "cf-connecting-ip" : "")).trim().toLowerCase();
+  if (!["cf-connecting-ip", "x-real-ip", "x-forwarded-for"].includes(header)) {
+    throw new ConfigurationError("Invalid or missing TRUSTED_CLIENT_IP_HEADER");
+  }
+  const raw = request.headers.get(header) || "";
+  const ip = header === "x-forwarded-for" ? raw.split(",").map(part => part.trim()).filter(Boolean).at(-1) : raw.trim();
+  if (!ip || ip.includes("%")) return null;
+  const version = isIP(ip);
+  if (!version) return null;
+  if (version === 4) return ip;
+  // 统一 IPv6 展开/压缩写法和 IPv4 映射地址，确保同一地址只有一个限流键。
+  const canonical = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+  const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/u.exec(canonical);
+  if (!mapped) return canonical;
+  const high = parseInt(mapped[1], 16);
+  const low = parseInt(mapped[2], 16);
+  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
 }
 
 export async function hmacSha256(value, secret) {

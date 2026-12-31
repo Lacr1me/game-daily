@@ -3,7 +3,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { MESSAGE_LIMITS as browserLimits, MessageApi, MessageApiError, normalizeContent, normalizeNickname, validateMessage } from "../message-client.js";
 import { AdminAuth, AdminLogsApi, AdminMessagesApi } from "../admin/messages/client.js";
-import { MESSAGE_LIMITS as serverLimits, validateMessageInput, validateReplyInput } from "../supabase/functions/_shared/validation.js";
+import { MESSAGE_LIMITS as serverLimits, parseCount, validateMessageInput, validateReplyInput } from "../supabase/functions/_shared/validation.js";
+import { clientIp, hmacSha256 } from "../supabase/functions/_shared/http.js";
+import { parseCount as parseBookstoreCount } from "../works/springhues-bookstore/src/stats.js";
 
 const root = process.cwd();
 assert.deepEqual(browserLimits, serverLimits, "浏览器与服务端必须使用相同留言长度限制");
@@ -19,6 +21,22 @@ assert.deepEqual(validateReplyInput("  谢谢你的留言  "), { ok: true, reply
 assert.deepEqual(validateReplyInput("  "), { ok: true, reply: null });
 assert(!validateReplyInput("x".repeat(501)).ok);
 assert(!validateReplyInput("回复\u0007").ok);
+for (const code of [0, 1, 8, 11, 12, 14, 31, 127]) {
+  for (const field of ["nickname", "content"]) {
+    const input = { nickname: "访客", content: "留言", [field]: "内容" + String.fromCharCode(code) };
+    assert.equal(validateMessageInput(input).code, field === "nickname" ? "INVALID_NICKNAME" : "INVALID_CONTENT");
+    assert.deepEqual(validateMessage(input), validateMessageInput(input));
+  }
+}
+const multiLine = { nickname: "春\t天", content: "第一行\r\n第二行" };
+assert.deepEqual(validateMessage(multiLine), { ok: true, nickname: "春 天", content: "第一行\n第二行" });
+assert.deepEqual(validateMessage(multiLine), validateMessageInput(multiLine));
+for (const [value, expected] of [["1,234", 1234], [" 12,345,678 ", 12345678], [0, 0], ["0", 0],
+  ["12,34", null], ["1,,000", null], ["1e3", null], [null, null], [-1, null], [1.5, null], [2 ** 53, null]]) {
+  assert.equal(parseCount(value), expected);
+  assert.equal(parseCount(value), parseBookstoreCount(value));
+}
+await testEdgeFunctions();
 
 let submittedRequest;
 const submitApi = new MessageApi({ apiBaseUrl: "https://example.supabase.co/functions/v1" }, async (url, options) => {
@@ -136,3 +154,133 @@ function jsonResponse(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 async function read(file) { return readFile(path.join(root, file), "utf8"); }
+
+// 使用真实入口注册的处理函数，所有环境变量、网络请求与时间推进均在内存中模拟。
+async function testEdgeFunctions() {
+  const origin = "https://springhues.com";
+  const preview = "https://preview.example";
+  const env = {
+    ALLOWED_ORIGINS: [origin, preview].join(","),
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "test-role",
+    RATE_LIMIT_SECRET: "test-rate-limit",
+    TURNSTILE_SECRET_KEY: "test-secret",
+    TURNSTILE_ALLOWED_HOSTNAMES: "springhues.com"
+  };
+  const original = { fetch, error: console.error, now: Date.now, deno: globalThis.Deno };
+  const errors = [];
+  const calls = [];
+  const ip = "192.0.2.42";
+  const headers = { origin, "cf-connecting-ip": ip, "x-forwarded-for": "192.0.2.3, 192.0.2.4, " };
+  const request = (headers, method = "GET", body) => new Request("https://example.supabase.co/", { method, headers, body });
+  const submission = (overrides = {}) => request({ ...headers, ...overrides }, "POST",
+    JSON.stringify({ nickname: "访客", content: "留言", turnstileToken: "test-token" }));
+  const handler = async (name) => {
+    let registered;
+    globalThis.Deno = { env: { get: key => env[key] }, serve: fn => { registered = fn; } };
+    await import(`../supabase/functions/${name}/index.ts`);
+    return registered;
+  };
+  try {
+    console.error = (...args) => errors.push(args.join(" "));
+    let action = "other_action";
+    let status = 200;
+    globalThis.fetch = async (url, options) => {
+      calls.push({ url, options });
+      if (url.endsWith("/siteverify")) return jsonResponse(status, { success: true, hostname: "springhues.com", action });
+      if (url.endsWith("/auth/v1/user")) return jsonResponse(200, { id: "test-admin" });
+      if (url.endsWith("/submit_message_internal")) return jsonResponse(200, true);
+      throw new Error("Unexpected network call");
+    };
+    const submit = await handler("submit-message");
+    assert.equal(clientIp(request(headers)), ip);
+    for (const invalid of ["", "unknown", "192.0.2.1,192.0.2.2", "192.0.2.1:443", "fe80::1%1", "256.0.0.1"]) {
+      assert.equal(clientIp(request({ ...headers, "cf-connecting-ip": invalid })), null);
+    }
+    assert.equal(clientIp(request({ "cf-connecting-ip": "2001:db8:0:0::ab" })), "2001:db8::ab");
+    assert.equal(clientIp(request({ "cf-connecting-ip": "::ffff:192.0.2.42" })), ip);
+    env.TRUSTED_CLIENT_IP_HEADER = "x-real-ip";
+    assert.equal(clientIp(request({ ...headers, "x-real-ip": "192.0.2.5" })), "192.0.2.5");
+    env.TRUSTED_CLIENT_IP_HEADER = "x-forwarded-for";
+    assert.equal(clientIp(request(headers)), "192.0.2.4");
+    delete env.TRUSTED_CLIENT_IP_HEADER;
+    assert.equal((await submit(submission({ "cf-connecting-ip": "" }))).status, 503);
+    assert.equal(calls.length, 0);
+    assert.equal((await submit(submission())).status, 403);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].options.body.get("remoteip"), ip);
+    assert(calls[0].options.signal instanceof AbortSignal);
+    action = "submit_message";
+    status = 503;
+    assert.equal((await submit(submission())).status, 503);
+    assert.equal(calls.length, 2);
+    status = 200;
+    assert.equal((await submit(submission())).status, 202);
+    assert.equal(calls.length, 4);
+    assert.equal(JSON.parse(calls[3].options.body).p_submitter_hash, await hmacSha256(ip, env.RATE_LIMIT_SECRET));
+
+    const list = await handler("list-messages");
+    const manage = await handler("manage-messages");
+    const logs = await handler("manage-admin-logs");
+    const authorized = { origin, authorization: "Bearer test" };
+    for (const [key, run] of [
+      ["ALLOWED_ORIGINS", () => list(request(headers))],
+      ["SUPABASE_SERVICE_ROLE_KEY", () => list(request(headers))],
+      ["TURNSTILE_SECRET_KEY", () => submit(submission())],
+      ["TURNSTILE_ALLOWED_HOSTNAMES", () => submit(submission())],
+      ["RATE_LIMIT_SECRET", () => submit(submission())],
+      ["MESSAGE_ADMIN_USER_IDS", () => manage(request(authorized))],
+      ["MESSAGE_ADMIN_USER_IDS", () => logs(request(authorized))],
+      ["ADMIN_LOG_SYNC_SECRET", () => logs(request(authorized, "POST"))]
+    ]) {
+      const value = env[key];
+      delete env[key];
+      const response = await run();
+      assert.equal(response.status, 503);
+      assert.deepEqual(await response.json(), { error: { code: "SERVER_NOT_CONFIGURED", message: "服务暂未就绪，请稍后重试。" } });
+      assert(errors.at(-1).includes(key));
+      if (value !== undefined) env[key] = value;
+    }
+
+    const stats = await handler("scene-stats");
+    let count = "1,234";
+    calls.length = 0;
+    globalThis.fetch = async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse(200, { count });
+    };
+    assert.equal((await stats(request({}))).status, 403);
+    assert.equal((await stats(request({ origin }, "OPTIONS"))).status, 204);
+    assert.equal((await stats(request({ origin }, "POST"))).status, 405);
+    assert.equal(calls.length, 0);
+    const responses = await Promise.all([origin, preview].map(origin => stats(request({ origin }))));
+    for (const [index, response] of responses.entries()) {
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("Access-Control-Allow-Origin"), [origin, preview][index]);
+      assert.equal(response.headers.get("Vary"), "Origin");
+      assert.equal(response.headers.get("Cache-Control"), "public, max-age=300, s-maxage=600");
+      const data = await response.json();
+      assert.equal(data.visits, 1234);
+      assert.equal(data.visitors, 1234);
+    }
+    assert.equal((await stats(request({ origin: "https://other.example" }))).status, 403);
+    assert.equal((await stats(request({ origin }))).status, 200);
+    assert.equal(calls.length, 1);
+    assert(calls[0].options.signal instanceof AbortSignal);
+    Date.now = () => original.now() + 600_001;
+    count = "1,23";
+    const malformed = await stats(request({ origin }));
+    assert.equal(malformed.status, 502);
+    assert.equal(malformed.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await malformed.json(), { error: "统计服务暂时不可用。" });
+    count = "0";
+    assert.equal((await (await stats(request({ origin }))).json()).visitors, 0);
+    assert.equal(calls.length, 3);
+  } finally {
+    console.error = original.error;
+    globalThis.fetch = original.fetch;
+    Date.now = original.now;
+    if (original.deno === undefined) delete globalThis.Deno;
+    else globalThis.Deno = original.deno;
+  }
+}

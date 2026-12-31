@@ -1,4 +1,4 @@
-import { authenticatedUser, callSupabaseRpc, jsonResponse, parseCsv, readEnv, rejectDisallowedOrigin } from "../_shared/http.js";
+import { authenticatedUser, callSupabaseRpc, jsonResponse, parseCsv, readEnv, serviceFailure, withAllowedOrigin } from "../_shared/http.js";
 
 const MAX_BODY_BYTES = 262_144;
 const MAX_ITEMS = 100;
@@ -37,15 +37,9 @@ function publicItem(item) {
 }
 
 async function requireAdministrator(request, origin) {
-  let auth;
-  try { auth = await authenticatedUser(request); } catch {
-    return { response: jsonResponse(503, { error: { code: "AUTH_UNAVAILABLE", message: "登录验证暂时不可用。" } }, origin) };
-  }
+  const auth = await authenticatedUser(request);
   if (!auth.ok) return { response: jsonResponse(401, { error: { code: "UNAUTHORIZED", message: "请先登录后台。" } }, origin) };
-  let allowedIds;
-  try { allowedIds = new Set(parseCsv(readEnv("MESSAGE_ADMIN_USER_IDS"))); } catch (error) {
-    return { response: jsonResponse(503, { error: { code: "SERVER_NOT_CONFIGURED", message: error.message } }, origin) };
-  }
+  const allowedIds = new Set(parseCsv(readEnv("MESSAGE_ADMIN_USER_IDS")));
   if (!allowedIds.has(auth.user.id)) {
     return { response: jsonResponse(403, { error: { code: "FORBIDDEN", message: "当前账号没有管理员日志权限。" } }, origin) };
   }
@@ -69,7 +63,7 @@ async function listLogs(request, origin) {
     p_cursor_id: cursor.id
   });
   if (!result.ok || !Array.isArray(result.data)) {
-    console.error("list_admin_logs_internal failed", result.status, result.data);
+    console.error("list_admin_logs_internal failed", result.status);
     return jsonResponse(500, { error: { code: "ADMIN_LOG_LIST_FAILED", message: "管理员日志暂时无法读取。" } }, origin);
   }
   const rows = result.data;
@@ -82,10 +76,7 @@ async function listLogs(request, origin) {
 async function syncAuthorized(request) {
   const authorization = request.headers.get("authorization") || "";
   const supplied = authorization.match(/^Bearer\s+(\S+)$/u)?.[1] || "";
-  let expected;
-  try { expected = readEnv("ADMIN_LOG_SYNC_SECRET"); } catch (error) {
-    return { ok: false, response: jsonResponse(503, { error: { code: "SERVER_NOT_CONFIGURED", message: error.message } }, null) };
-  }
+  const expected = readEnv("ADMIN_LOG_SYNC_SECRET");
   const ok = await equalSecrets(supplied, expected);
   return ok
     ? { ok: true, response: null }
@@ -160,7 +151,7 @@ async function ingestLogs(request) {
   let body;
   try { body = await readJsonBody(request); } catch (error) {
     const tooLarge = error.message === "BODY_TOO_LARGE";
-    return jsonResponse(tooLarge ? 413 : 400, { error: { code: error.message, message: tooLarge ? "请求内容过大。" : "请求格式无效。" } }, null);
+    return jsonResponse(tooLarge ? 413 : 400, { error: { code: tooLarge ? "BODY_TOO_LARGE" : "INVALID_JSON", message: tooLarge ? "请求内容过大。" : "请求格式无效。" } }, null);
   }
   let items;
   try { items = validateItems(body); } catch {
@@ -168,24 +159,27 @@ async function ingestLogs(request) {
   }
   const result = await callSupabaseRpc("upsert_admin_logs_internal", { p_items: items });
   if (!result.ok || !Number.isInteger(result.data)) {
-    console.error("upsert_admin_logs_internal failed", result.status, result.data);
+    console.error("upsert_admin_logs_internal failed", result.status);
     return jsonResponse(500, { error: { code: "ADMIN_LOG_SYNC_FAILED", message: "管理员日志同步失败。" } }, null);
   }
   return jsonResponse(200, { ok: true, upserted: result.data }, null);
 }
 
-Deno.serve(async (request) => {
-  if (request.method === "POST") return ingestLogs(request);
-  if (request.method === "GET" && !request.headers.get("authorization")) {
-    return jsonResponse(401, { error: { code: "UNAUTHORIZED", message: "请先登录后台。" } }, null);
-  }
-  const gate = rejectDisallowedOrigin(request);
-  if (gate.response) return gate.response;
-  const origin = gate.origin;
+const readLogs = withAllowedOrigin(async (request, origin) => {
   if (request.method !== "GET") {
     return jsonResponse(405, { error: { code: "METHOD_NOT_ALLOWED", message: "仅支持 GET 与 POST。" } }, origin, { Allow: "GET, POST, OPTIONS" });
   }
   const admin = await requireAdministrator(request, origin);
   if (admin.response) return admin.response;
   return listLogs(request, origin);
+});
+
+Deno.serve(async (request) => {
+  if (request.method === "POST") {
+    try { return await ingestLogs(request); } catch (error) { return serviceFailure(error, null); }
+  }
+  if (request.method === "GET" && !request.headers.get("authorization")) {
+    return jsonResponse(401, { error: { code: "UNAUTHORIZED", message: "请先登录后台。" } }, null);
+  }
+  return readLogs(request);
 });
