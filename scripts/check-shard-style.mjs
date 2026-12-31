@@ -8,7 +8,7 @@
 // 规则：
 //   1. 非零圆角：border-radius / border-*-radius 不是 0 即错；白名单 RADIUS_ALLOW（.sd-dot、.sd-avatar，值限 50%）。
 //   2. 门控：GATED 文件（shard-theme.css、pages-daily.css）里每条顶层规则的选择器必须以 html.shard-live 开头
-//      （@font-face / @keyframes 除外）——这是日报导出同源的保证：导出运行时页面没有 shard-live。
+//      （@font-face / @keyframes 除外）——导出器可通过 __SHARD_FORCE__ 启用这些规则。
 //   3. 未定义 token：var(--x)（无 fallback）必须在 site/css/*.css 中定义，或属于 JS_VARS / site/js 里 setProperty 过的变量。
 //   4. token 一致性：shard-theme.css 里与 tokens.css 同名的变量（日/夜两套）值必须完全相同。
 //   5. 页面引用：SHARD_PAGES 必须引用 site/css/shard-theme.css?v=SHARD_VERSION；任何含 data-sd-page 或 sd-top 的页面同理。
@@ -127,7 +127,7 @@ export function scanCss(text, file = '<css>', ctx = {}) {
     }
     if (ctx.gated) {
       for (const sel of splitTop(r.selector, ',')) {
-        if (!/^\s*html\.shard-live(?![\w-])/.test(sel)) errors.push(`${file}: 未门控规则 “${sel.trim()}”（必须以 html.shard-live 开头，保证日报导出时不生效）`);
+        if (!/^\s*html\.shard-live(?![\w-])/.test(sel)) errors.push(`${file}: 未门控规则 “${sel.trim()}”（必须以 html.shard-live 开头，限定 SHARD 页面作用域）`);
       }
     }
   }

@@ -19,11 +19,11 @@ const SKILLS = {
   game: path.join(os.homedir(), '.codex', 'skills', 'artifact-template-minecraft-daily-brief', 'scripts', 'render.mjs'),
   minsheng: path.join(os.homedir(), '.codex', 'skills', 'artifact-template-daily-brief', 'scripts', 'render.mjs')
 };
-// 导出消费的全部文件（见 docs/shard-style.md §11）。基线树只需要这些。
-const PATHS = ['game', 'minsheng', 'app.js', 'styles.css', 'brand.css', 'site-shell.js', 'brand-assets', 'game-brief-assets', 'data', 'scripts/game-lib.mjs', 'scripts/minsheng-lib.mjs', 'scripts/source-registry.mjs'];
+// 导出器现在强制 SHARD 外观；基线也必须包含实际消费的外壳、主题和自托管字体。
+const PATHS = ['game', 'minsheng', 'app.js', 'styles.css', 'brand.css', 'site-shell.js', 'site', 'assets/fonts', 'brand-assets', 'game-brief-assets', 'data', 'scripts/game-lib.mjs', 'scripts/minsheng-lib.mjs', 'scripts/source-registry.mjs'];
 const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex');
-// HTML 快照里归档链接带本地服务器的随机端口（render.mjs 用端口 0），比较前归一化；其余字节必须相同。
-const shaHtml = file => createHash('sha256').update(readFileSync(file, 'utf8').replace(/127\.0\.0\.1:\d+/g, '127.0.0.1:PORT')).digest('hex');
+// 随机端口及 git archive / Windows 工作树的 CRLF 差异不代表页面变化；其余字节必须相同。
+const shaHtml = file => createHash('sha256').update(readFileSync(file, 'utf8').replace(/127\.0\.0\.1:\d+/g, '127.0.0.1:PORT').replace(/\r\n?/g, '\n')).digest('hex');
 
 for (const c of channels) if (!existsSync(SKILLS[c])) { console.error(`缺少导出器：${SKILLS[c]}`); process.exit(2); }
 const tmp = path.join(os.tmpdir(), `shard-parity-${Date.now()}`);
@@ -67,10 +67,10 @@ try {
       if (a.info.width !== b.info.width || a.info.height !== b.info.height) return { same: false, detail: `尺寸不同 ${a.info.width}x${a.info.height} vs ${b.info.width}x${b.info.height}` };
       let diff = 0;
       for (let i = 0; i < a.data.length; i++) if (a.data[i] !== b.data[i]) diff++;
-      return { same: diff === 0, detail: diff === 0 ? '字节相同' : `像素差异通道数 ${diff}` };
+      return { same: diff === 0, detail: diff === 0 ? '编码字节不同，解码像素相同' : `像素差异通道数 ${diff}` };
     };
     // 游戏导出器自身不是完全确定的（同一份代码渲染两次，PNG 偶尔有少量像素差异）。
-    // 所以 PNG 不一致时：先重试当前树，并渲染第二份基线作对照；只要当前树在重试内与任一基线渲染字节相同即视为一致。
+    // 所以 PNG 不一致时：先重试当前树，并渲染第二份基线作对照；只要当前树在重试内与任一基线渲染的 PNG 字节或解码像素相同即视为一致。
     const retries = Math.max(1, Number(args.retries) || 4);
     const base = [await renderOnce('baseline', baseTree, 0)];
     let htmlSame = true, pngSame = false, detail = '', attempts = 0, control = '';
@@ -86,7 +86,7 @@ try {
       if (!pngSame && base.length === 1) {
         base.push(await renderOnce('baseline', baseTree, 1));
         const c = await comparePng(base[0].png, base[1].png);
-        control = c.same ? '基线对基线字节相同' : `基线对基线也不同（${c.detail}），导出器自身存在不确定性`;
+        control = c.same ? `基线对基线一致（${c.detail}）` : `基线对基线也不同（${c.detail}），导出器自身存在不确定性`;
       }
     }
     if (attempts > 1 || control) detail += `；重试 ${attempts} 次${control ? '；' + control : ''}`;
