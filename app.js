@@ -1,4 +1,5 @@
 const state = { manifest: null, brief: null, activeDate: null };
+const manifestUrl = "data/index.json?source=archive";
 const $ = (selector) => document.querySelector(selector);
 const pad = (number) => String(number).padStart(2, "0");
 const cnDate = (iso) => {
@@ -8,9 +9,10 @@ const cnDate = (iso) => {
 
 async function init() {
   try {
+    const checkedAt = Date.now();
     const embedded = globalThis.__GAME_BRIEF_ARCHIVE__;
     try {
-      state.manifest = await fetch("data/index.json?source=archive", { cache: "no-store" }).then((response) => {
+      state.manifest = await fetch(manifestUrl, { cache: "no-store" }).then((response) => {
         if (!response.ok) throw new Error("无法读取归档索引");
         return response.json();
       });
@@ -24,29 +26,32 @@ async function init() {
     const chosen = available.find((edition) => edition.date === requested) || available[0];
     if (!chosen) throw new Error("11:00 后发布今日简报，请稍后再来");
     await loadBrief(chosen);
-    scheduleEditionRefresh();
+    // 首页的最新链接也带 date。只有读者打开历史期或导出器冻结时间时才固定期次。
+    if (chosen === available[0] && Date.name === "Date") {
+      import("./site/js/data/daily-refresh.js")
+        .then(({ followLatest }) => followLatest({
+          date: chosen.date, checkedAt, manifestUrl, publishedEditions: getPublishedEditions, loadEdition: loadBrief
+        }))
+        .catch(error => console.warn("日报自动更新不可用", error));
+    }
   } catch (error) {
     showToast(error.message, 5000);
   }
 }
 
-function nowInShanghai() {
-  return new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Shanghai" }));
-}
-
-function getPublishedEditions() {
+function getPublishedEditions(manifest = state.manifest) {
   const now = Date.now();
-  return [...state.manifest.editions]
+  return [...manifest.editions]
     .filter((edition) => new Date(edition.publishAt).getTime() <= now)
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-async function loadBrief(edition) {
+async function loadBrief(edition, refreshed, signal) {
   let data;
   try {
     const dataUrl = new URL(edition.file, document.baseURI);
     dataUrl.searchParams.set("edition", edition.date);
-    data = await fetch(dataUrl, { cache: "no-store" }).then((response) => {
+    data = await fetch(dataUrl, { cache: "no-store", signal }).then((response) => {
       if (!response.ok) throw new Error("这期日报暂时无法读取");
       return response.json();
     });
@@ -55,6 +60,11 @@ async function loadBrief(edition) {
     if (!data) throw error;
   }
   if (data.date !== edition.date) throw new Error("日报日期与归档索引不一致");
+  if (refreshed) {
+    if (document.hidden || $("#archiveDialog").open) return false;
+    state.manifest = refreshed;
+    buildArchive();
+  }
   const changingEdition = Boolean(state.activeDate);
   state.brief = data;
   state.activeDate = edition.date;
@@ -66,6 +76,7 @@ async function loadBrief(edition) {
   updateArchiveActiveState();
   $("#archiveDialog").close();
   scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  return true;
 }
 
 function render(brief) {
@@ -86,10 +97,12 @@ function render(brief) {
   const lowCount = brief.deals.filter((deal) => deal.label.includes("史低")).length;
   $("#dealSummary").textContent = `${brief.deals.length} 款热门促销 · 含 ${lowCount} 款史低`;
   $("#dealList").scrollTop = 0;
-  requestAnimationFrame(updateDealScrollbar);
   $("#trendList").replaceChildren(...brief.trends.map((trend) => element("li", "", trend)));
   $("#dataWindow").textContent = brief.dataWindow;
   $("#sourceSummary").textContent = `主要来源：${brief.sources.join("、")}。检索截止 ${brief.cutoff}。`;
+  // 导出器切入只保留六行的截图模式前，先按完整列表测量滚动条。
+  if (Date.name === "FixedDate") updateDealScrollbar();
+  requestAnimationFrame(updateDealScrollbar);
 }
 
 function featureCard(item, index) {
@@ -265,15 +278,6 @@ $("#archiveDialog").addEventListener("click", (event) => { if (event.target === 
 $("#archiveDate").addEventListener("change", (event) => navigateToDate(event.target.value));
 $("#dealList").addEventListener("scroll", updateDealScrollbar, { passive: true });
 addEventListener("resize", updateDealScrollbar, { passive: true });
-
-function scheduleEditionRefresh() {
-  const now = nowInShanghai();
-  const next = new Date(now);
-  next.setHours(11, 0, 3, 0);
-  if (now >= next) next.setDate(next.getDate() + 1);
-  const wait = Math.min(next.getTime() - now.getTime(), 2147483647);
-  setTimeout(() => location.reload(), wait);
-}
 
 let toastTimer;
 function showToast(message, duration = 2600) {
