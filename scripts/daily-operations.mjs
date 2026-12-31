@@ -3,7 +3,7 @@ import { appendFile, mkdir, open, readFile, readdir, rename, unlink, writeFile }
 import path from "node:path";
 import { AsyncLocalStorage } from 'node:async_hooks';
 const mutationContext = new AsyncLocalStorage();
-import { GAME_DEAL_COVERAGE_EFFECTIVE_DATE, beijingDate, steamAppIdFromUrl } from "./game-lib.mjs";
+import { GAME_DEAL_COVERAGE_EFFECTIVE_DATE, beijingDate, steamAppIdFromUrl, validDealEnd } from "./game-lib.mjs";
 import { SOURCE_REGISTRY, allowedSourceIds, canonicalSourceId, canonicalSourceLabel, channelSections, requiredSourceIds } from "./source-registry.mjs";
 
 export const LEDGER_STATUSES = new Set(["started", ...SOURCE_REGISTRY.terminalStatuses]);
@@ -411,6 +411,16 @@ export async function assertGameDealCoverage(root, date, brief) {
   }
   if (!sameSet(selectedIds, eligibleIds)) {
     throw new Error(`${date} 网页 Steam 优惠 ${selectedIds.size} 款与账本全部合格优惠 ${eligibleIds.size} 款不一致，禁止只取前若干条`);
+  }
+  // 研究阶段只汇总 appId。存在正文时按 appId 核对当前有效账本中的官方截止时间。
+  for (const deal of brief.deals) {
+    if (deal.ends === undefined) continue;
+    const appId = steamAppIdFromUrl(deal.url);
+    const saleEndUnix = active.get(appId).evidence?.facts?.saleEndUnix;
+    if (saleEndUnix !== undefined && (!validDealEnd(date, deal.ends, saleEndUnix) ||
+        (deal.saleEndUnix !== undefined && deal.saleEndUnix !== saleEndUnix))) {
+      throw operationError('STEAM_COVERAGE_INVALID', `Steam appId ${appId} 截止日期与官方时间证据不符`);
+    }
   }
 
   if (date >= STEAM_DISCOVERY_FREEZE_EFFECTIVE_DATE) {

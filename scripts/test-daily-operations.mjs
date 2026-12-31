@@ -1,11 +1,12 @@
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { runInNewContext } from "node:vm";
 import { CONTENT_CANDIDATE_TARGETS, acquireRunLease, appendResearchLedger as recordRaw, assertGameDealCoverage, assertReadyProof, createReadyProof, freezeSteamDiscovery as freezeRaw, initializeRunState as initRaw, mergeSourceAudits as mergeRaw, reconcileRunState as reconcileRaw, releaseRunLease, researchCompleteness } from "./daily-operations.mjs";
 import { archiveSeedRoot, evidenceFor, makeReadyFixture, materializeArchiveSeed } from './state-evidence-fixtures.mjs';
 import { runDailyHealth } from "./check-daily-health.mjs";
-import { validateGame } from "./game-lib.mjs";
-import { validateMinshengSourceAudit } from "./minsheng-lib.mjs";
+import { validDealEnd, validateGame } from "./game-lib.mjs";
+import { validateMinsheng, validateMinshengSourceAudit } from "./minsheng-lib.mjs";
 import { SOURCE_REGISTRY, canonicalSourceId, channelSections, requiredSourceIds, requiredSourceLabels } from "./source-registry.mjs";
 
 const projectRoot = process.cwd();
@@ -26,7 +27,7 @@ async function initializeRunState(root, options) { return initRaw(root,{...optio
 async function appendResearchLedger(root, options) {
   const lease = await fixtureLease(root,options.date,options.runId);
   const omit = options.channel==='game' && ['packs','mods'].includes(options.section) && options.evidenceComplete !== true;
-  const candidateEvidence = omit ? [] : (options.candidateIds || []).map(id=>evidenceFor(id,options.date));
+  const candidateEvidence = omit ? [] : options.candidateEvidence ?? (options.candidateIds || []).map(id=>evidenceFor(id,options.date));
   return recordRaw(root,{...options,candidateEvidence,...lease});
 }
 async function freezeSteamDiscovery(root, options) { return freezeRaw(root,{...options,...await fixtureLease(root,options.date,options.runId)}); }
@@ -43,6 +44,7 @@ try {
   await testReadyProof();
   await testGameRules();
   await testSteamAllVerifiedCoverage();
+  await testMinshengLinks();
   await testHealthKeepsChecking();
   await testTlsDegradedSuccess();
   await import("./test-prune-archive.mjs");
@@ -281,6 +283,51 @@ async function testGameRules() {
   const staleHeat = structuredClone(candidate);
   staleHeat.packs[0].heatEvidenceAt = "2026-08-23";
   assertThrows(() => validateGame(staleHeat), "整合包必须提供当天或前一天的社区热度证据");
+
+  for (const [date, end, valid] of [
+    ["2026-12-28", "01-05", true], ["2026-12-28", "12-20", false],
+    ["2026-06-15", "01-05", false], ["2026-12-28", "02-30", false],
+    ["2026-12-28", "02-29", false], ["2027-12-28", "02-29", true],
+    ["2026-12-28", "12-28", true], ["2026-12-28", "13-01", false],
+    ["2026-12-31", "06-29", true], ["2026-12-31", "06-30", false]
+  ]) {
+    assert(validDealEnd(date, "截至 " + end) === valid, `${date} 优惠截止 ${end} 日历校验失败`);
+  }
+  const saleEndUnix = Date.parse("2027-01-04T17:00:00Z") / 1000;
+  assert(validDealEnd("2026-12-28", "截至 01-05", saleEndUnix), "官方秒时间戳须按北京时间核对");
+  assert(validDealEnd("2026-06-15", "截至 01-05", saleEndUnix), "官方截止时间优先于推断窗口");
+  assert(!validDealEnd("2026-12-28", "01-05", saleEndUnix), "须保留截至前缀");
+  assert(!validDealEnd("2026-12-28", "截至 01-05", saleEndUnix * 1000), "不得把毫秒误作秒时间戳");
+  assert(!validDealEnd("2026-12-28", "截至 01-05", saleEndUnix - 365 * 86400), "过期的同月日时间戳不得跨年复用");
+  candidate.deals[0].ends = "截至 09-31";
+  assertThrows(() => validateGame(candidate), "无效月日不得被自动进位到下月");
+}
+
+async function testMinshengLinks() {
+  const brief = JSON.parse(await readFile(path.join(archiveSeedRoot, "data/minsheng/2026-09-10.json"), "utf8"));
+  const story = brief.sections.tech[0];
+  const url = "https://example.test/paper?a=1&b=2";
+  story.paper = { journal: "测试期刊", url };
+  validateMinsheng(brief);
+  // 实际页面脚本只挂载事件，阻止 init 加载归档。
+  const app = await readFile(path.join(projectRoot, "minsheng/app.js"), "utf8");
+  const link = runInNewContext(app + "\nexternalLink", {
+    URL, fetch: () => new Promise(() => {}),
+    window: { matchMedia: () => ({}), addEventListener() {} },
+    document: { querySelector: () => ({ addEventListener() {} }), createElement: tag => ({ tag }) }
+  });
+  const safe = link(url, "原文");
+  assert(safe.tag === "a" && safe.href === url && safe.target === "_blank" && safe.rel === "noopener noreferrer" && safe.textContent === "原文", "合法 HTTPS 链接及其属性应保留");
+  for (const invalid of ["javascript:void(0)", "http://example.test", "//example.test", "https://", "https://bad host", ""]) {
+    story.paper.url = invalid;
+    assertThrows(() => validateMinsheng(brief), `应拒绝论文链接 ${invalid}`);
+    const text = link(invalid, "论文");
+    assert(text.tag === "span" && !("href" in text) && text.textContent === "论文", "无效链接应只显示文字");
+  }
+  delete story.paper.url;
+  validateMinsheng(brief);
+  story.url = "https://";
+  assertThrows(() => validateMinsheng(brief), "主链接必须能解析出有效的 HTTPS 地址");
 }
 
 async function testSteamAllVerifiedCoverage() {
@@ -295,7 +342,9 @@ async function testSteamAllVerifiedCoverage() {
   await appendResearchLedger(root, { date, runId: "0930", channel: "game", section: "deals", sourceId: "steam-price-history", status: "accepted", availableCount: lowIds.length, candidateIds: lowIds });
   await assertRejects(() => assertGameDealCoverage(root, date, brief), "没有 coverageComplete 证据时不得把部分优惠当成全量");
 
-  await appendResearchLedger(root, { date, runId: "1030", channel: "game", section: "deals", sourceId: "steam-cn", status: "accepted", availableCount: appIds.length, candidateIds: appIds, coverageComplete: true });
+  const candidateEvidence = appIds.map(id => evidenceFor(id, date));
+  candidateEvidence[0].facts.saleEndUnix = Date.parse("2026-08-28T01:00:00+08:00") / 1000;
+  await appendResearchLedger(root, { date, runId: "1030", channel: "game", section: "deals", sourceId: "steam-cn", status: "accepted", availableCount: appIds.length, candidateIds: appIds, coverageComplete: true, candidateEvidence });
   await appendResearchLedger(root, { date, runId: "1030", channel: "game", section: "deals", sourceId: "steam-price-history", status: "accepted", availableCount: lowIds.length, candidateIds: lowIds, coverageComplete: true });
   await assertRejects(() => assertGameDealCoverage(root, date, brief), "新策略日期没有冻结发现面时必须拒绝发布");
   await freezeSteamDiscovery(root, {
@@ -306,6 +355,9 @@ async function testSteamAllVerifiedCoverage() {
   });
   const coverage = await assertGameDealCoverage(root, date, brief);
   assert(coverage.selectedCount === appIds.length, "完整账本中的全部合格优惠必须通过");
+  const wrongEnd = structuredClone(brief);
+  wrongEnd.deals[0].ends = "截至 08-29";
+  await assertRejects(() => assertGameDealCoverage(root, date, wrongEnd), "截止日期与账本官方时间戳不一致时应拒绝");
   await assertRejects(() => freezeSteamDiscovery(root, {
     date,
     runId: "1030",

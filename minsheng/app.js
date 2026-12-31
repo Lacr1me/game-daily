@@ -73,6 +73,21 @@ async function loadEdition(edition, refreshed, signal) {
   }
 }
 
+function externalLink(url, label) {
+  let valid = false;
+  if (typeof url === "string" && url.startsWith("https://")) {
+    try { valid = new URL(url).protocol === "https:"; } catch { /* 保留来源文字 */ }
+  }
+  const node = document.createElement(valid ? "a" : "span");
+  if (valid) {
+    node.href = url;
+    node.target = "_blank";
+    node.rel = "noopener noreferrer";
+  }
+  node.textContent = label;
+  return node;
+}
+
 function render(brief) {
   const downloadPng = $("#downloadPng");
   downloadPng.href = `../downloads/minsheng/${encodeURIComponent(brief.date)}.png`;
@@ -98,12 +113,7 @@ function render(brief) {
     item.style.setProperty("--story-color", categoryConfig[story.category].color);
     const number = document.createElement("span");
     number.textContent = index + 1;
-    const link = document.createElement("a");
-    link.href = story.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = story.title;
-    item.append(number, link);
+    item.append(number, externalLink(story.url, story.title));
     return item;
   }));
 
@@ -183,35 +193,17 @@ function renderStories(container, stories) {
     heading.className = "story-title";
     const number = textNode("span", "story-number", String(index + 1).padStart(2, "0"));
     const h3 = document.createElement("h3");
-    const link = document.createElement("a");
-    link.href = story.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = story.title;
-    h3.append(link);
+    h3.append(externalLink(story.url, story.title));
     heading.append(number, h3);
     const summary = textNode("p", "story-summary", story.summary);
     const meta = document.createElement("div");
     meta.className = "story-meta";
-    const source = document.createElement("a");
-    source.href = story.url;
-    source.target = "_blank";
-    source.rel = "noopener noreferrer";
-    source.textContent = formatSource(story.source, story.sourceOrigin);
+    const source = externalLink(story.url, formatSource(story.source, story.sourceOrigin));
     meta.append(source, document.createTextNode(story.publishedAt));
     const paperLabel = [story.paper?.journal, story.paper?.doi ? `DOI ${story.paper.doi}` : ""]
       .filter(Boolean)
       .join(" · ");
-    if (paperLabel) {
-      const paper = story.paper.url ? document.createElement("a") : document.createElement("span");
-      if (story.paper.url) {
-        paper.href = story.paper.url;
-        paper.target = "_blank";
-        paper.rel = "noopener noreferrer";
-      }
-      paper.textContent = paperLabel;
-      meta.append(paper);
-    }
+    if (paperLabel) meta.append(externalLink(story.paper.url, paperLabel));
     article.append(heading, summary, meta);
     return article;
   }));
