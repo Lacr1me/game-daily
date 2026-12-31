@@ -1,17 +1,17 @@
 # 双频道日报运行手册
 
-本手册是 Springhues 日报运行流程的唯一详细来源，适用于游戏制作、民生制作、发布与补跑三个现有任务。项目 AGENTS 负责路由与核心约束；模板技能负责内容标准和渲染契约；提示词只说明角色、入口、阶段目标及必要限制。脚本能力以实际实现为准，不能通过文档虚构接口。
+本手册是 Springhues 日报运行流程的唯一详细来源，适用于游戏制作、民生制作、发布与补跑。项目 AGENTS 负责路由与核心约束，模板技能负责内容标准和渲染契约，提示词只说明角色、入口、阶段目标及必要限制。脚本能力以实际实现为准。
 
 ## 不可变约束
 
 - 时区固定 `Asia/Shanghai`，`publishAt` 固定当天 11:00；11:00 前禁止调用发布脚本。
-- 现有调度不变：游戏每天 05:00—10:00 每小时整点；民生每天 05:30—10:30 每小时半点；发布补跑每天 11:01、11:31。三个任务继续为本地项目的独立 cron 运行，模型、推理强度、项目、状态、通知策略不由本手册改动。
+- 2026-10-18 日报交接给 Kiro，三个 Codex 本地计划均为 `PAUSED`。原计划为游戏 05:00—10:00 每小时整点、民生 05:30—10:30 每小时半点、发布补跑 11:01 和 11:31。下文轮次时间供接力参考，Kiro 的实际调度与生产结果由接管方核验。详见[交接记录](KIRO-DAILY-HANDOFF.md)。
 - 每次计划运行是新任务，不回到旧聊天；同日接力读取仓库结构化状态。禁止用 heartbeat 替代或新增定时任务绕过本轮边界。
 - 禁止 OpenAI Platform API、`OPENAI_API_KEY`、`api.openai.com` 和任何付费模型 API；每日研究优先使用当前 Codex 任务自带网页检索，不调用 ImageGen 绘制正文。2026-09-27用户明确允许 Steam 官方页的本地只读浏览器备用抓取；2026-10-19 用户进一步授权：网页检索工具整体不可用时，可用只读 `curl` 读取 `config/daily-sources.json` 已登记的来源页面，规则见“网页检索与备用取回”。
 - 保留模板的数量、国内来源优先级、时效、逐项证据、所有合格 Steam 项及最近七期去重规则。不得复制上一期、伪造日期、来源或证据。
 - 保留用户未提交和无关改动、已就绪/已发布成果、冻结清单、账本和审计快照。同日写入须持租约且幂等；检查失败禁止发布受影响频道，但不禁止诊断和范围内修复。
 - 日报提交推送授权不包含外部日志等其他载荷。外发须已有对应授权并遵守环境审批；不暴露凭据、不自行变更云服务或安全配置。
-- 定时任务依赖开机、网络与 Codex 桌面应用运行；关机、休眠或应用退出造成的缺口只能在恢复后按实际状态接续。
+- 原 Codex 本地计划依赖开机、网络与桌面应用。遇到执行中断，恢复后按实际状态接续，未经明确授权不得重新启用计划。
 
 ## 网页检索与备用取回
 
@@ -108,7 +108,7 @@ checkpoint 校验 stage/status/runStatus 枚举，不新增 waiting、blocked、
 
 ## 计划运行聊天自动归档
 
-用户于 2026-10-05 要求已完成的计划自动归档。本规则适用于现有游戏制作、民生制作、双频道发布与补跑三个计划产生的运行聊天；定时计划继续保持 ACTIVE，原调度、模型、推理强度和通知策略保持不变。
+用户于 2026-10-05 要求已完成的计划自动归档。以下规则仅适用于原三个 Codex 计划产生的运行聊天，不适用于手工维护会话或 Kiro。计划暂停期间不得为归档操作重启计划。
 
 仅当本轮目标已经核验完成、运行结果已落盘、当前 run 正常结束且自己持有的租约已释放，并且没有需要人工处理的待办时，才自动归档。制作轮要求本频道有效 ready，或已发布成果核验通过；发布补跑轮要求本轮授权范围内的频道满足“发送成功判定”。仅有 run.status=complete、本地 published 或检查点，不构成目标完成。
 
@@ -209,7 +209,7 @@ Steam 研究摘要会独立检查冻结集合中的每项决定、有效候选�
 - `artifacts/operations/YYYY-MM-DD-1101-source-audit.json`
 - `artifacts/operations/YYYY-MM-DD-1131-source-audit.json`
 
-然后运行 `node scripts/merge-source-audits.mjs --date=YYYY-MM-DD` 生成发布脚本使用的 `YYYY-MM-DD-source-audit.json`。后一次任务不得直接覆盖前一次快照。
+持有同日租约时运行 `node scripts/merge-source-audits.mjs --date=YYYY-MM-DD --run-id=ID`，由脚本在写锁内生成发布使用的 `YYYY-MM-DD-source-audit.json`。后一次任务不得直接覆盖前一次快照。
 
 每条 `accepted` 记录必须通过 `--candidates` 写去重候选ID。游戏整合包和Mod只有在候选数量分别达到10和6，且每个候选的热度证据或版本/加载器/日期均已逐项核验后，才能在最终一条或多条记录上使用 `--evidence-complete=true`。仅写 `availableCount`、来源终态或候选名称清单不能通过门禁。
 
@@ -258,7 +258,9 @@ Steam 研究摘要会独立检查冻结集合中的每项决定、有效候选�
 
 1. 发布轮读现有健康结果以定位问题，但旧检查不能证明本轮线上状态；需要确认时运行：
 
-   `node scripts/check-daily-health.mjs --date=YYYY-MM-DD --channel=game --live=https://springhues.com --target-commit=<40位SHA> --evidence=<已采集证明JSON> --save`
+   `node scripts/check-daily-health.mjs --date=YYYY-MM-DD --channel=game --live=https://springhues.com --target-commit=<40位SHA> --evidence=<已采集证明JSON> --save --run-id=ID`
+
+   保存健康结果时，`ID` 必须与同日有效租约的持有人一致。只读复核省略 `--save` 和 `--run-id`。
 
    保存须持租约。民生用 channel=minsheng；省略 channel 保留双频道检查。单频道保存 `YYYY-MM-DD-game-health.json` 或 `-minsheng-health.json`，双频道保留 `YYYY-MM-DD-health.json`，不覆盖另一频道证明。读取顶层和各频道 local/live 的 content/png/reachability/page/deployment；CONTENT_MISSING 不阻止另一 ready 频道继续。
 
@@ -299,7 +301,7 @@ Steam 研究摘要会独立检查冻结集合中的每项决定、有效候选�
 
 采集范例为 `output/playwright/release-fe0400a-recovery/collect-live.mjs`，加载完成后的民生截图范例为同目录 `capture-loaded.mjs`。后续参考时必须使用当日日期、实际部署 SHA 与新的输出目录，并重新从真实 GitHub API、浏览器和 HTTP 获取数据；不得复用范例硬编码的 09-11 目标或旧截图。民生加载遮罩通过 `opacity: 0` 和 `pointer-events: none` 隐藏，页面可用性检查应核对此真实机制。
 
-保持现有三个 cron 的时间、模型、推理强度、项目与失败通知策略；11:31 在原发布任务内复查并恢复，不额外创建 heartbeat。正常生产继续按下列发送成功判定收尾。电脑开机、联网且 Codex 桌面应用运行仍是本地调度前提；不能据一次手动修复声称后续无人值守已全部验收。
+交接后，原三个 Codex 计划继续暂停，保留配置，不额外创建 heartbeat。正常生产继续按下列发送成功判定收尾。单次手工恢复不能证明无人值守运行已通过验收。
 
 ## 发送成功判定
 
@@ -365,10 +367,7 @@ node scripts/archive-consistency.mjs game data/.pending/YYYY-MM-DD.json
 
 ```powershell
 node scripts/build-embedded.mjs
-node scripts/test-daily-operations.mjs
-node scripts/test-site.mjs
-node scripts/test-messages.mjs
-node scripts/test-admin-logs.mjs
+node scripts/test-all.mjs
 node scripts/build-site.mjs
 node scripts/verify-build.mjs
 git diff --check

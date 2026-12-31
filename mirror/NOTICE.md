@@ -24,4 +24,11 @@
 
 ## 第三方
 
-字体、Lenis 等第三方组件的许可见 `THIRD-PARTY-NOTICES.txt`，仍按其原始许可证执行。
+字体、Lenis 和 Three.js 等第三方组件按各自的原始许可证分发。完整声明和文件校验值见 `THIRD-PARTY-NOTICES.txt`。
+
+`vendor/three/` 中的 Three.js r180 使用 [MIT 许可证](https://github.com/mrdoob/three.js/blob/r180/LICENSE)，版权归 2010–2025 three.js authors 所有。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| `vendor/three/three.core.min.js` | `61ba0df005b05991361d040d8ff670e1aadfd0ce7aeebd1fdb0725957a8957de` |
+| `vendor/three/three.module.min.js` | `e2b5ee6bccd38fd6d8a2428546b83c5f2426d84b152ef82be8055556e3b40eb6` |

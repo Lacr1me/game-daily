@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { isIPv6 } from "node:net";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -9,8 +10,10 @@ const OPERATION_FILE_PATTERN = /(health|run-state|readiness|recover|recovery|mai
 const METADATA_KEYS = new Set([
   "date", "healthy", "degraded", "status", "stage", "published", "channel", "channels",
   "issue", "issues", "reasonCode", "reasonCodes", "warnings", "transport", "runKind",
-  "runs", "id", "kind", "files", "directories", "width", "count", "commit", "areas"
+  "runs", "id", "kind", "files", "directories", "width", "count", "commit", "areas",
+  "step", "scope", "localArchived", "onlineVerified"
 ]);
+const CHANNEL_NAMES = { game: "游戏日报", minsheng: "民生日报" };
 const WEBSITE_AREAS = [
   {
     name: "管理员与留言",
@@ -22,7 +25,19 @@ const WEBSITE_AREAS = [
     name: "网站首页与品牌",
     title: "首页品牌",
     description: "优化网站首页、频道入口与品牌内容。",
-    pattern: /^(?:index\.html$|portal(?:\.|\/)|brand-assets\/|brand\.css$)/u
+    pattern: /^(?:index\.html$|portal(?:\.|\/)|brand-assets\/|brand\.css$|site\/)/u
+  },
+  {
+    name: "作品与软件更新",
+    title: "作品",
+    description: "更新作品页面或软件版本信息。",
+    pattern: /^(?:works|updates)\//u
+  },
+  {
+    name: "第三方组件",
+    title: "组件",
+    description: "更新网站使用的第三方组件。",
+    pattern: /^vendor\//u
   },
   {
     name: "民生日报",
@@ -56,15 +71,25 @@ const WEBSITE_AREAS = [
   }
 ];
 
+function redactIPv6(address) {
+  if (isIPv6(address)) return "[IP已清理]";
+  // 地址前可能紧跟字段分隔符，如 IP:2001:db8::1。
+  const start = address.indexOf(":") + 1;
+  return isIPv6(address.slice(start)) ? address.slice(0, start) + "[IP已清理]" : address;
+}
+
 export function sanitizeText(value, maximum = 2000) {
   let text = String(value ?? "")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, "")
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/giu, "Bearer [已清理]")
     .replace(/\b(token|secret|password|service[_-]?role[_-]?key|api[_-]?key)\s*[:=]\s*[^\s,;]+/giu, "$1=[已清理]")
+    .replace(/\b(?:eyJ[\w-]*\.[\w-]+\.[\w-]*|(?:sb_secret_|ghp_|github_pat_)[\w-]+)/gu, "[凭据已清理]")
     .replace(/\b[A-Z]:\\[^\r\n,;]+/giu, "[本地路径已清理]")
     .replace(/\/(?:Users|home|var|tmp)\/[^\r\n,;]+/gu, "[本地路径已清理]")
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/giu, "[邮箱已清理]")
+    // IPv4 映射地址先整体处理。用标准库确认，避免把时间戳误判为 IPv6。
+    .replace(/(?:[\da-f]{0,4}:){2,8}[\da-f]{0,4}(?:\.\d+){0,3}(?:%[\w.-]+)?/giu, redactIPv6)
     .replace(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/gu, "[IP已清理]")
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, "")
     .trim();
   if (Array.from(text).length > maximum) text = `${Array.from(text).slice(0, maximum - 1).join("")}…`;
   return text;
@@ -140,13 +165,13 @@ export async function collectDailyWebsiteChange(root, {
   ];
   const [{ stdout: commitOutput }, { stdout: fileOutput }] = await Promise.all([
     execFileAsync("git", ["log", ...range, "--format=%H%x00%cI"], { cwd: root, encoding: "utf8" }),
-    execFileAsync("git", ["log", ...range, "--name-only", "--pretty=format:"], { cwd: root, encoding: "utf8" })
+    execFileAsync("git", ["log", ...range, "--name-only", "-z", "--pretty=format:"], { cwd: root, encoding: "utf8" })
   ]);
   const commits = commitOutput.split(/\r?\n/u).map((line) => {
     const [commit, occurredAt] = line.split("\0");
     return commit && occurredAt ? { commit, occurredAt } : null;
   }).filter(Boolean);
-  const files = [...new Set(fileOutput.split(/\r?\n/u).map((item) => item.trim()).filter(Boolean))];
+  const files = [...new Set(fileOutput.split("\0").filter(Boolean))];
   const areas = classifyAreas(files);
   const latest = commits[0] || null;
   const occurredAt = latest?.occurredAt || `${date}T23:50:00+08:00`;
@@ -279,19 +304,36 @@ export async function collectMaintenanceLogs(root, { date = "" } = {}) {
 
 export function operationToLog(name, data, fallbackTime = new Date().toISOString()) {
   const fileDate = name.match(/^(\d{4}-\d{2}-\d{2})/u)?.[1] || "";
-  const occurredAt = data.checkedAt || data.lastCheckpointAt || data.finishedAt || data.occurredAt || (fileDate ? `${fileDate}T12:00:00+08:00` : fallbackTime);
+  const fileChannel = name.match(/-(game|minsheng)-(?:health|publish-transaction)\.json$/u)?.[1];
+  const scope = Array.isArray(data.scope) ? data.scope : Object.keys(data.channels || {});
+  const channel = data.identity?.channel || data.channel || fileChannel || (scope.length === 1 ? scope[0] : null);
+  const channelName = Object.hasOwn(CHANNEL_NAMES, channel) ? CHANNEL_NAMES[channel] : "";
+  const occurredAt = data.checkedAt || data.lastCheckpointAt || data.finishedAt || data.occurredAt ||
+    data.updatedAt || data.createdAt || (fileDate ? `${fileDate}T12:00:00+08:00` : fallbackTime);
   let title = "维护操作记录";
   let summary = "维护流程已记录。";
   let status = "info";
   let source = "daily_operations";
 
   if (/health/iu.test(name)) {
-    title = "双频道健康检查";
-    status = data.healthy ? (data.degraded ? "warning" : "success") : "failure";
-    summary = data.healthy
-      ? `本地与线上检查通过${data.degraded ? "，存在降级警告" : ""}。`
+    title = `${channelName || "双频道"}健康检查`;
+    const healthy = data.healthy === true;
+    status = healthy ? (data.degraded ? "warning" : "success") : "failure";
+    const checked = data.onlineVerified === true ? "本地与线上检查通过" : "本地检查通过，线上状态未核验";
+    summary = healthy
+      ? `${checked}${data.degraded ? "，存在降级警告" : ""}。`
       : `健康检查未通过${Array.isArray(data.reasonCodes) && data.reasonCodes.length ? `：${data.reasonCodes.join("、")}` : "。"}`;
     source = "health_check";
+  } else if (/publish-transaction\.json$/u.test(name)) {
+    title = `${channelName || "日报"}本地发布事务`;
+    const steps = { prepared: "已准备", body: "已写入正文", index: "已写入索引", embedded: "已生成离线数据" };
+    const failed = [data.status, data.step].some(value => /^(?:failure|failed|error)$/iu.test(value));
+    status = failed ? "failure" : data.step === "complete" ? "success" : "warning";
+    const progress = Object.hasOwn(steps, data.step) ? steps[data.step] : "进度待核对";
+    summary = failed ? "本地发布事务失败。" : status === "success"
+      ? "本地发布事务已完成，线上状态以健康检查为准。"
+      : `${progress}，本地发布事务尚未完成。`;
+    source = "publish_transaction";
   } else if (/run-state/iu.test(name)) {
     const channels = Object.entries(data.channels || {});
     const published = channels.length > 0 && channels.every(([, channel]) => channel?.published === true);
@@ -334,7 +376,7 @@ export function operationToLog(name, data, fallbackTime = new Date().toISOString
     status,
     source,
     sourceKey: `operation:${name}`,
-    metadata: { ...data, date: data.date || fileDate }
+    metadata: { ...data, date: data.date || data.identity?.date || fileDate, ...(channelName && { channel }) }
   });
 }
 

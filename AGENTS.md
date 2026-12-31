@@ -1,4 +1,4 @@
-# Springhues 每日简报项目代理指南
+# Springhues 个人作品站与双频道日报项目代理指南
 
 本文件作用于仓库根目录及全部子目录，保留任务路由、核心约束和验收入口。每日接力的详细流程只维护在 [运行手册](docs/daily-runbook.md)；若子目录有更具体的 `AGENTS.md`，同时遵守。
 
@@ -6,7 +6,7 @@
 
 ## 项目与任务路由
 
-这是部署于 `https://springhues.com` 的纯静态双频道日报网站。生产站使用 HTML、CSS、原生 JavaScript、JSON 和图片，不使用前端框架或包管理器；Node.js 脚本负责校验、归档、构建、健康检查和发布。
+Springhues 个人作品站与双频道日报部署于 `https://springhues.com`。静态站使用 HTML、CSS、原生 JavaScript、JSON 和图片，不使用前端框架或包管理器。Node.js 脚本负责校验、归档、构建、健康检查和发布。
 
 - 日报制作：先按手册“状态优先入口”了解结构化状态，再读取本频道、当前阶段所需的模板和资料。游戏轮只制作 game，民生轮只制作 minsheng。
 - 发布与补跑：先区分已归档、已就绪、研究缺口和部署故障，再按频道推进；不默认重读两个模板或重做两个频道。
@@ -35,7 +35,12 @@
 
 | 路径 | 作用与约束 |
 | --- | --- |
-| `index.html`、`site/`（css、js、works.json、boot.js）、`assets/`、`vendor/lenis/`、`scripts/build-hero-assets.mjs` | SHARD 单页首页：作品清单在 `site/works.json`，日报入口只展示已到 publishAt 的最新归档；`site/` 也含子页面共享的外壳（`shard-theme.css`、`pages-*.css`、`js/shell/`）。旧 `portal.css`（后台基础布局，勿删）、`home.css`、`portal.js` 为旧门户遗留，仅后台、构建与测试引用 |
+| `index.html`、`site/`、`assets/`、`scripts/build-hero-assets.mjs` | SHARD 首页与子页面共享外壳。作品清单在 `site/works.json`，首页只展示已到 publishAt 的最新归档。保留后台使用的 `portal.css`、`site-shell.js` |
+| `works/`、`updates/` | 站内作品与软件更新清单。更新版本、链接或安装包时按交接手册核验发布资产 |
+| `config/` | 日报来源注册表与执行策略。公开镜像排除 `daily-execution-policy.json` |
+| `vendor/lenis/`、`vendor/three/` | 本地托管的滚动和三维渲染库。保留许可证、LF 换行与第三方声明中的校验值 |
+| `mirror/`、`.mirror/` | 前者存放公开镜像说明与许可证，后者是本地镜像缓存。同步脚本默认只预览，推送需单独授权 |
+| `output/`、`design-records/` | 本地验收输出与设计记录，均不进入站点构建。清理前保留仍在使用的证据 |
 | `game/index.html`、根级 `app.js`、`styles.css` | 游戏日报 |
 | `minsheng/` | 民生日报；保留 aligned-layout.css 引用及 mobile-fix.css 导出关键规则 |
 | `brand.css`、`brand-assets/` | 共用品牌；图片控制宽高，保留 Logo 比例与透明度 |
@@ -45,7 +50,7 @@
 | `downloads/game/`、`downloads/minsheng/` | 正式公开 3840px PNG，发布时提交 Git；只保留最近 7 期 |
 | `game-brief-assets/` | 每期游戏图片，新图必须使用当天日期文件名前缀；只保留最近 7 期引用的图片 |
 | `artifacts/operations/` | 当天状态、账本、审计、冻结清单、readiness、渲染和健康证据；不得清理未完成运行 |
-| `scripts/` | 运行状态、内容/归档校验、渲染前后验证、发布、构建、健康与维护入口；详细命令见手册 |
+| `scripts/`、`scripts/lib/` | 运行状态、校验、发布、构建、健康与维护入口。共享时间、文件、浏览器与更新清单逻辑在 `scripts/lib/`，详细命令见手册 |
 | `data/embedded.js`、`dist/` | 分别由 build-embedded.mjs、build-site.mjs 生成，禁止手改。build-site 会先递归删除并重建目标 dist，已有产物或活动制作时用含待验改动的隔离工作树 |
 | `messages/`、`admin/messages/`、`privacy/`、`supabase/` | 公开留言、无公开入口的后台、隐私说明和服务端 |
 | `offline-homepage-editor/` | 独立离线编辑器，仅浏览器本地保存，不自动修改正式首页 |
@@ -66,14 +71,14 @@
 ## 运行与权限边界
 
 - 正式发布与裁剪按手册核对频道、当日租约和门禁。只读复核用 `scripts/daily-preflight.mjs --date=YYYY-MM-DD --channel=game --require-ready=true`（民生换 `minsheng`）。发布入口只接受显式 `--run-id=ID` 和可选日期。清理先按同一频道预览，确认后再加 `--apply`。
-- 固定 `Asia/Shanghai`、当天 11:00 的 `publishAt`；11:00 前禁止发布。当前三个任务的调度以手册记录和实际配置为准，普通制作不得改调度或新增 heartbeat。
+- 固定 `Asia/Shanghai`、当天 11:00 的 `publishAt`；11:00 前禁止发布。日报已交接 Kiro，原三个 Codex 本地计划均为 `PAUSED`。见[交接记录](docs/KIRO-DAILY-HANDOFF.md)。普通制作不得重启计划、改调度或新增 heartbeat。
 - 所有每日写入由持有同日租约的任务顺序执行；按手册续租、收尾和释放。共享状态命令可能读取/更新双频道汇总，不授权制作另一频道。
 - 按真实状态连续推进；检查点是落盘进度，不是停止条件。门禁失败禁止发布该频道，允许继续诊断和授权范围内修复。
 - 已就绪频道先核验已有证明，已发布频道先核验归档和健康；保护既有成果，禁止重复发布。单频道缺口不阻塞另一频道满足门禁后的发布。
 - `run.status=complete` 只表示本轮执行正常结束；频道 `ready`、本地 `published` 和当天线上发送成功分别验收。未有线上 `healthy=true` 不得报告双频道发送成功。
 - 禁止 OpenAI Platform API、`OPENAI_API_KEY`、`api.openai.com` 和任何付费模型 API。每日研究优先使用当前任务提供的网页检索。用户于2026-09-27授权 Steam 官方页可用项目只读浏览器备用采集；2026-10-19 进一步授权：网页检索整体不可用时，可用只读 `curl` 读取 `config/daily-sources.json` 已登记来源，保留原始响应、真实时间、哈希，并且只发匿名 GET、限制范围与重试；其余边界见手册“网页检索与备用取回”。Steam 的 08:00 冻结门禁不因此放宽。
 - 日报发布授权不等于外部日志、留言或其他载荷的外发授权；调用外发命令仍须有该载荷的明确授权并遵守环境审批。不得输出或提交密钥、密码、.env、service-role key 等秘密。
-- 计划任务依赖开机、网络和 Codex 桌面应用运行；无法弥补关机、休眠或应用退出。
+- 原 Codex 本地计划依赖开机、网络和桌面应用。Kiro 的调度与生产结果由接管方核验。
 
 ## 留言与后台安全
 

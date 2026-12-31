@@ -59,13 +59,14 @@ site/
   js/
     main.js              首页启动、路由和模块加载
     core/                有状态的单例模块：tier、ticker、scroll、wipe、focus、store、tween、flip、url、category……
-    data/                works.js（清单校验）、archive.js（读日报索引）
+    data/                works.js（清单校验）、archive.js（读日报索引）、editions.js（按北京时间 11:00 筛选期次）
     hero/                首屏 WebGL 与降级
     loader/              开场动画
     wall/                作品墙、筛选、详情、视差、倾斜
     carriers/            载体（phone / window / page / shard / browser）
     ui/                  导航、菜单、命令面板、光标、主题、彩蛋
     shell/               子页面外壳（页首 / 菜单 / 页脚 / 主题切换）
+    scene/               切片小店。main.js 处理交互，three-scene.js 绘制街景，stats.js 读取公开计数、作品与日报索引
 vendor/                  本地托管的 Lenis 与 Three.js
 works/                   站内作品源码与生成的入口页
 updates/                 Windows 与 Android 更新清单
@@ -78,6 +79,7 @@ admin/                   后台（无公开入口，不要加链接，不要改�
 data/                    日报正文与索引（由发布脚本维护，不要手改）
 downloads/               公开 PNG（日报导出图）
 scripts/                 测试 / 构建 / 校验 / 发布脚本
+  lib/                   共享时间、原子写入、浏览器运行时、更新清单校验与日报状态模块
 docs/                    本文、shard-style.md、personal-site.md、daily-runbook.md ……
 design-records/          本次改版的三份总结报告（历史记录，不部署）
 dist/                    构建产物，被 git 忽略，禁止手改
@@ -209,10 +211,7 @@ git log --oneline HEAD..origin/main      # 远端有新提交（日报发布）�
 1. 本地按[验证映射](daily-runbook.md#验证映射)选择相关检查。以下是 Pages 工作流在构建前执行的命令，完整复现请使用隔离工作树。
    ```powershell
    node scripts/build-embedded.mjs
-   node scripts/test-daily-operations.mjs
-   node scripts/test-site.mjs          # 含首页单测 scripts/test-home.mjs 与 test-portal-data
-   node scripts/test-messages.mjs
-   node scripts/test-admin-logs.mjs
+   node scripts/test-all.mjs           # 聚合 Node 测试，含首页、日报、留言、后台和更新清单校验
    # 以下是额外的全范围样式检查，按改动范围选择
    node scripts/check-shard-style.mjs
    ```
@@ -293,7 +292,7 @@ node scripts/serve.mjs      # 默认 http://127.0.0.1:4173/，直接读取当前
 
 - 看首页：开场动画同一会话只播一次；想每次跳过，在控制台执行 `sessionStorage.setItem('springhues.home.introSeen','1')`。
 - 深链：`/#cat=software`、`/#work=simple-download-windows`、`/#works`、`/#about`。
-- 浏览器自动化：脚本里用 `scripts/collect-steam-discovery.mjs` 导出的 `loadPlaywright()`，启动 Edge（`channel: 'msedge'`），WebGL 用 `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`。参考 `scripts/verify-home-redesign.mjs`。
+- 浏览器自动化：脚本里用 `scripts/lib/browser-runtime.mjs` 导出的 `loadPlaywright()`，启动 Edge（`channel: 'msedge'`），WebGL 用 `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`。参考 `scripts/verify-home-redesign.mjs`。
 - `scripts/verify-home-redesign.mjs` 从 `site/works.json` 读取作品、分类数量和载体。按实际改动选择 `--section=wall`、`--section=detail` 等分区，可用 `--out=<目录>` 指定截图位置。
 - 如工作区有 `offline-homepage-editor/`，直接打开其中的 `index.html`。这是双频道门户的排版样稿，卡片使用示例期次。布局可保存在浏览器或导出 JSON，不会写回正式首页。可用 `node scripts/test-offline-homepage-editor.mjs --browser` 验证离线保存和导入。
 - 动效只能在静态帧和逐帧采样层面验证，「丝滑」要真机人眼看。
@@ -406,7 +405,7 @@ Android 客户端从 [latest.json](../updates/simple-download-android/latest.jso
 8. 窄屏（360–430px）下 Windows 窗口卡的标题栏文件名与控件点、NEW 角标会有些拥挤（不影响使用）。
 9. 游戏日报页日间首屏蓝色占比约 29.8%，略低于 30%：日报纸面保持冷白是有意取舍，规范里列为例外。
 10. 历史改版工作树与设计草稿按原要求保留。先用 `git worktree list` 核对实际状态，避免影响日报自动化的工作树。
-11. 首屏主视觉原图 `assets/hero/风格化.jpeg`（5 MB）只在本地，被 `.gitignore` 忽略，也不会进 `dist/`；作者另有备份 `D:\下载\风格化.jpeg`。重新生成网页尺寸：`node scripts/build-hero-assets.mjs`（`--check` 只校验现有产物，`--palette` 输出取样色）。
+11. 首屏主视觉的网页尺寸图片在 `assets/hero/web/`。用 `node scripts/build-hero-assets.mjs --check` 校验现有产物。重新生成前先确认原图和脚本输入路径，仓库不含原图。
 12. 真机验证缺口：动画手感、真实 GPU、真实手机、Safari、Firefox、读屏软件，都没有测过；开场动画「完整版」约 2.5 秒，嫌长可改 `site/js/loader/loader.js` 的时间线。
 
 ---
@@ -453,7 +452,6 @@ Android 客户端从 [latest.json](../updates/simple-download-android/latest.jso
 - 不要用 `-F -` 加 here-string 当提交信息；用 `$msg = @'...'@; git commit -m $msg`。
 - 路径含中文和空格（`F:\Codex-App\MC mods\…`），一律用 `-LiteralPath` 并加引号。
 - `git` 提示 `LF will be replaced by CRLF` 是 `core.autocrlf=true` 的正常提示，不是错误。恢复文件内容时用 `git show HEAD:path` 的原始字节，别用 `Set-Content` 管道改编码。
-- `git status` 在主目录会提示 `${CODEX_PROJECT_DIR-./` 目录打不开，这是历史遗留的异常目录名，可忽略。
 - GitHub 附件名里的中文会被改写，所以附件一律 ASCII。
 - 文档里不要写已移除的第三方动画库的名字（`test-home.mjs` 会扫 `docs/` 并报错）。
 - 改了 `site/css` 里的颜色属性，不要用命名色（`red`、`blue`……），也不要在 `pages-messages.css`、`pages-privacy.css` 里写十六进制色值，检查脚本会报错。
