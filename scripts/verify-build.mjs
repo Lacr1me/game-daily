@@ -18,14 +18,19 @@ for (const file of ["brand.css", "portal.css", "site-shell.js"]) await access(pa
 const adminIndex = path.join(output, "admin", "messages", "index.html");
 const hasAdmin = await access(adminIndex).then(() => true, () => false);
 const required = ["index.html", "home.css", "portal-data.js", "portal.js", "THIRD-PARTY-NOTICES.txt", "data/resources.json", "message-config.js", "message-client.js", "messages/index.html", "messages/app.js", "privacy/index.html", "works/slice-shop/index.html", "works/springhues-bookstore/index.html", "app.js", "game/index.html", "minsheng/index.html", "minsheng/message-link.css", "minsheng/aligned-layout.css", "brand-assets/springhues-logo.png", "data/index.json", "data/minsheng/index.json", ".nojekyll"];
+required.push("site/js/data/daily-refresh.js");
 if (hasAdmin) required.push("admin/messages/index.html", "admin/messages/admin.css", "admin/messages/client.js", "admin/messages/app.js");
 for (const file of required) {
   await access(path.join(output, file));
 }
-await access(path.join(output, "data", ".pending")).then(
-  () => { throw new Error("构建产物不得包含 data/.pending 草稿"); },
-  () => {}
-);
+for (const localOnly of ["data/.pending", "offline-homepage-editor"]) {
+  try {
+    await access(path.join(output, localOnly));
+    throw new Error(`构建产物不得包含 ${localOnly}`);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
 
 const gameManifest = await readJson(path.join(output, "data", "index.json"));
 const civicManifest = await readJson(path.join(output, "data", "minsheng", "index.json"));
@@ -111,6 +116,29 @@ for (const rel of ["brand.css", "styles.css", "site-shell.js", "app.js", "minshe
 }
 const builtWorks = parseWorks(await readJson(path.join(output, "site", "works.json")));
 if (!builtWorks.works.length) throw new Error("作品清单不能为空");
+for (const work of builtWorks.works) {
+  if (work.prompt) await access(path.join(output, work.prompt));
+  for (const link of work.links || []) {
+    if (!link.href || !link.href.startsWith("works/")) continue;
+    const rel = link.href.split(/[?#]/)[0];
+    const target = rel.endsWith("/") ? path.join(output, rel, "index.html") : path.join(output, rel);
+    await access(target);
+  }
+}
+const FORBIDDEN_WORK_DEV = new Set(["build.mjs", "test-stats.mjs", "kit", "src", "README.md", "SOURCES.md", "content.mjs", "machine.mjs", "model.mjs"]);
+for (const file of await listFiles(path.join(output, "works"))) {
+  const rel = path.relative(path.join(output, "works"), file);
+  const bad = rel.split(path.sep).find((seg) => FORBIDDEN_WORK_DEV.has(seg));
+  if (bad) throw new Error(`dist/works 不得包含开发源码或构建脚本：works/${rel.replaceAll("\\", "/")}`);
+}
+for (const slugDir of await readdir(path.join(output, "works"), { withFileTypes: true })) {
+  if (!slugDir.isDirectory()) continue;
+  for (const item of await readdir(path.join(output, "works", slugDir.name), { withFileTypes: true })) {
+    if (FORBIDDEN_WORK_DEV.has(item.name)) {
+      throw new Error(`dist/works 不得包含开发源码或构建脚本：works/${slugDir.name}/${item.name}`);
+    }
+  }
+}
 const principles = await readFile(path.join(output, "works/simple-download/index.html"), "utf8");
 if (!principles.includes("site/js/shell/shell.js") || !principles.includes("site/css/shard-theme.css")) throw new Error("简单下载原理页缺少共享外壳");
 for (const platform of ["windows", "android"]) {

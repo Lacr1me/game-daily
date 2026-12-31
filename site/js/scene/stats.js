@@ -26,10 +26,15 @@ function count(value) {
   return number.toLocaleString('zh-CN');
 }
 
-function editions(list) {
+export function publishedEditions(list, now = Date.now()) {
   if (!list) return [];
-  if (Array.isArray(list)) return list;
-  return Array.isArray(list.editions) ? list.editions : [];
+  const items = Array.isArray(list) ? list : (Array.isArray(list.editions) ? list.editions : []);
+  return items.filter((item) => {
+    if (!item || typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) return false;
+    // 旧索引缺少 publishAt 时也要遵守北京时间 11 点的发布界限。
+    const release = item.date + 'T11:00:00+08:00';
+    return (item.publishAt === undefined || item.publishAt === release) && Date.parse(release) <= now;
+  });
 }
 
 export async function loadStats() {
@@ -64,8 +69,9 @@ export async function loadStats() {
     break;
   }
 
-  const gameList = game.status === 'fulfilled' ? editions(game.value) : [];
-  const civicList = civic.status === 'fulfilled' ? editions(civic.value) : [];
+  const now = Date.now();
+  const gameList = game.status === 'fulfilled' ? publishedEditions(game.value, now) : [];
+  const civicList = civic.status === 'fulfilled' ? publishedEditions(civic.value, now) : [];
   const total = gameList.length + civicList.length;
   if (total > 0) set('issues', count(total));
 

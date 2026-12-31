@@ -17,6 +17,7 @@
 .detail-card[data-carrier="window"] { --ar: 8/5; width: min(100%, 440px); }
 .detail-card[data-carrier="page"] { --ar: 3/4; width: min(88%, 340px); }
 .detail-card[data-carrier="shard"] { --ar: 1; }
+.detail-card[data-carrier="browser"] { --ar: 5/3; width: min(100%, 440px); }
 .detail-body { display: grid; align-content: start; gap: 14px; padding: clamp(24px, 4vw, 48px) clamp(22px, 4vw, 52px) 40px; }
 .detail-kicker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font: 400 14px/1 var(--font-display); letter-spacing: .24em; color: var(--sh-burgundy); }
 :root[data-theme="night"] .detail-kicker { color: var(--sh-white); }

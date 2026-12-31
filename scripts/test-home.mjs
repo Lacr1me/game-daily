@@ -6,7 +6,8 @@
 // - 缓存规则：除入口 main.js 外，site/js 下所有模块的导入路径都不带 ?v=。导出签名只增不改；
 //   确需破坏性改动时改文件名（新文件名即新缓存键），旧文件保留一个版本后再删。
 import assert from 'node:assert/strict';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -515,8 +516,9 @@ await check('boot.js：Date 被冻结（日报导出器）时不启用外壳；�
     const ctx = {
       Date: dateClass, performance: { getEntriesByType: () => [{ type: 'navigate' }] }, location: { origin: 'https://springhues.com' },
       localStorage: { getItem: () => stored }, URL,
+      MutationObserver: class { observe() {} disconnect() {} },
       matchMedia: q => ({ matches: q.includes('reduced-motion') ? reduced : dark }),
-      document: { referrer, documentElement: { setAttribute: (k, v) => { attrs[k] = v; }, classList: { add: (...c) => c.forEach(x => classes.add(x)) } }, querySelector: () => null }
+      document: { referrer, addEventListener() {}, documentElement: { setAttribute: (k, v) => { attrs[k] = v; }, classList: { add: (...c) => c.forEach(x => classes.add(x)) } }, querySelector: () => null }
     };
     ctx.globalThis = ctx;
     vm.runInNewContext(src, ctx);
@@ -583,4 +585,70 @@ await check('docs/shard-style.md 与 shard-theme.css / tokens.css 一致；提�
   }
   assert.ok(!/(?:gs|GS)ap|Scroll(?:Trigger)|\bFl(?:ip)\b/.test(md), '文档不得出现已移除的动画库字样');
 });
+
+await check('跨期时间按北京时间 11 点计算，延迟发布会重试且不会越过下次发布', async () => {
+  const { nextCheckAt } = await imp('site/js/data/daily-refresh.js');
+  const release = Date.parse('2026-11-21T11:00:00+08:00');
+  assert.equal(nextCheckAt('2026-11-20', release - 1), release);
+  assert.equal(nextCheckAt('2026-11-19', release - 1), release);
+  assert.equal(nextCheckAt('2026-11-20', release), release + 60000);
+  assert.equal(nextCheckAt('2026-11-21', release + 1), release + 86400000);
+});
+
+await check('detail.css：browser 载体具横向宽高比，不再退回 1:1', async () => {
+  const detailCss = await readFile(rel('site/css/detail.css'), 'utf8');
+  const m = /\.detail-card\[data-carrier="browser"\]\s*\{([^}]*)\}/.exec(detailCss);
+  assert.ok(m, 'detail.css 缺少 .detail-card[data-carrier="browser"] 规则');
+  const ar = /--ar:\s*(\d+)\s*\/\s*(\d+)/.exec(m[1]);
+  assert.ok(ar && Number(ar[1]) > Number(ar[2]), `browser 载体应为横向比例：${m[1]}`);
+});
+
+await check('slice-shop：stats.js 过滤未到 publishAt 的期次；three-scene.js 初始方位角在拖动范围内', async () => {
+  const { publishedEditions } = await imp('site/js/scene/stats.js');
+  const now = Date.parse('2026-11-24T10:59:59+08:00');
+  const list = publishedEditions({
+    editions: [
+      { date: '2026-11-24', publishAt: '2026-11-24T11:00:00+08:00' },
+      { date: '2026-11-23', publishAt: '2026-11-23T11:00:00+08:00' },
+      { date: 'bad-date', publishAt: '2026-11-22T11:00:00+08:00' },
+      { date: '2026-11-22' },
+      { date: '2026-11-25' }
+    ]
+  }, now);
+  assert.deepEqual(list.map(x => x.date), ['2026-11-23', '2026-11-22']);
+  const { INITIAL_AZIMUTH, AZIMUTH_RANGE } = await imp('site/js/scene/three-scene.js');
+  assert.ok(INITIAL_AZIMUTH > AZIMUTH_RANGE[0] && INITIAL_AZIMUTH < AZIMUTH_RANGE[1], '初始方位角必须落在拖动限幅内');
+});
+
+await check('build-site copyWorks：排除开发源码并保留所有运行时作品文件', async () => {
+  const { copyWorks } = await imp('scripts/build-site.mjs');
+  const tempDir = await mkdtemp(path.join(tmpdir(), 'springhues-works-'));
+  try {
+    await copyWorks(rel('works'), tempDir);
+    const forbidden = new Set(['build.mjs', 'test-stats.mjs', 'kit', 'src', 'README.md', 'SOURCES.md', 'content.mjs', 'machine.mjs', 'model.mjs']);
+    const checkTree = async dir => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        assert.ok(!forbidden.has(entry.name), `copyWorks 不应复制开发文件/目录：${path.join(dir, entry.name)}`);
+        if (entry.isDirectory()) await checkTree(path.join(dir, entry.name));
+      }
+    };
+    await checkTree(tempDir);
+    for (const must of [
+      'agent-anatomy/index.html', 'agent-anatomy/prompt.txt',
+      'vllm-anatomy/index.html', 'vllm-anatomy/prompt.txt',
+      'deepinfer-anatomy/index.html', 'deepinfer-anatomy/prompt.txt',
+      'springhues-bookstore/index.html', 'springhues-bookstore/prompt.txt', 'springhues-bookstore/THIRD-PARTY-NOTICES.txt',
+      'ai-desktop-starter/index.html', 'ai-desktop-starter/AI-desktop-starter.html.txt',
+      'simple-download/index.html', 'simple-download/live.js', 'simple-download/licenses/anatomy.txt',
+      'slice-shop/index.html', 'slice-shop/prompt.txt',
+      'asterion/index.html', 'asterion/prompt.txt',
+      'three-body-observatory/index.html', 'three-body-observatory/prompt.txt'
+    ]) {
+      assert.ok((await stat(path.join(tempDir, must))).size > 0, `copyWorks 遗漏运行时文件：${must}`);
+    }
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
 console.log(`首页(SHARD)单测通过：${checks} 组`);
