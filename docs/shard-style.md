@@ -387,11 +387,11 @@
 日报 HTML / PNG 是“导出同源”的：每日制作用已安装技能里的 `render.mjs` 打开由本地服务提供的频道页 `game/?date=…` 或 `minsheng/?date=…`，冻结 `Date`，把页面上下文里的规范 CSS 内联后整页截图。所以线上页怎么改，PNG 就可能怎么变。
 
 - **导出消费、不可修改**：`styles.css`、`minsheng/styles.css`、`brand.css`、`minsheng/mobile-fix.css`、`minsheng/aligned-layout.css`、`minsheng/message-link.css`、`site-shell.js`、根级 `app.js`、`minsheng/app.js`，以及 `game/index.html`、`minsheng/index.html` 的正文结构（这两个 HTML 只允许在 `<head>` 末尾追加外壳引用，且写在同一行以免多出空白节点）。`site-shell.js` 与 `brand.css` 同时被 `admin/` 使用，所以也保持字节不变，它们的 `?v=` 戳不动。
-- 两个导出器从本地站点渲染，在冻结 Date 后注入 `__SHARD_FORCE__` 启用 SHARD，并内联 `site/css/tokens.css`、`shard-theme.css`、`pages-daily.css` 和引用的本地字体。 `site/boot.js` 仅在冻结 Date 且未设置强制标志时提前退出。
+- 两个导出器从本地站点渲染，冻结 Date 并注入 `__SHARD_FORCE__` 启用 SHARD。按页面顺序内联样式表、字体与背景图，页面图片和图标随 HTML 保存。站内导航和当期 PNG 下载指向官网。停服后重新打开快照，分别核验桌面和移动视图。
 - **线上外壳层的权限**：`site/css/pages-daily.css` 只能改颜色、背景、边框颜色、`border-radius → 0`、切角 `clip-path`、页首页脚与外壳；不能改字体、字号、行高、`padding`、列宽、网格，不能碰 `.story`、`.metric`、`.news-column` 的高度相关属性。民生页桌面（≥1501px）的逐行对齐（`alignStoryRows()`）与 ≤1180px / ≤720px 的 `height: auto !important` 重置必须在线上同时有效；导出关键样式继续保留在 `minsheng/mobile-fix.css`。
 - **夜间**：日报正文保持冷白纸面（画在 `main::before` 上，不改变任何盒子尺寸）。理由是日报本质是可打印成品，且有大量硬编码浅色。
 - **不能动的行为**：`?date=YYYY-MM-DD` 的有效 / 无效 / 未到发布时刻回退；`#downloadPng` 指向当前期 PNG 并带 `download`；外链 `rel="noopener noreferrer"`；原始来源链接；民生“（来自于外网）”标识；归档弹窗；`publishAt` 过滤。
-- 按受影响频道运行 `node scripts/check-export-parity.mjs --channel=game` 或 `--channel=minsheng`，共享导出依赖改动使用 `--channel=both`。它比较规范化端口、换行后的 HTML，以及 PNG 字节或解码后的尺寸和像素。正式公开 PNG 仍须与对应的 3840px 渲染原件哈希一致。 基线来自 `git archive`，当前树和基线使用同一套已安装导出器。
+- 按受影响频道运行 `node scripts/check-export-parity.mjs --channel=game` 或 `--channel=minsheng`，共享导出依赖改动使用 `--channel=both`。默认按 2 倍尺寸检查，拒绝含 127.0.0.1 的 HTML，统一换行后比较快照及 PNG 字节或解码像素。正式公开 PNG 仍须与对应的 3840px 渲染原件哈希一致。基线来自 `git archive`，两侧使用同一套已安装导出器。修改导出器时还需用同一期输入单独对照修改前后的输出。
 
 ## 12. 验收自检清单与命令
 

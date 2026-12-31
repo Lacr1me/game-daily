@@ -1,6 +1,6 @@
 // 子页面外壳：页首（logo、页名、主题、菜单）、全屏菜单、页脚、擦屏过渡、reveal。
 // 轻量：只依赖 core/{tier,store,wipe,focus,page-transition}，不加载 hero / wall / loader 等首页专属模块。
-// 只在 html.shard-live 下运行；日报导出运行时没有该类（见 site/boot.js），这里立即返回，零 DOM、零副作用。
+// 只在 html.shard-live 下运行。日报导出器通过 __SHARD_FORCE__ 启用外壳，冻结快照时保留其 DOM。
 import { initTier, readEnv, getTier } from '../core/tier.js';
 import { KEYS, read, write } from '../core/store.js';
 import { wipe } from '../core/wipe.js';

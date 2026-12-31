@@ -2,9 +2,8 @@
    日报线上页（game/、minsheng/）的 SHARD 外壳层。依赖 shard-theme.css。
 
    导出同源约束（违反即驳回，见 docs/shard-style.md §11）：
-     - 日报 HTML/PNG 由 render.mjs 打开这两个页面截图，并内联 styles.css / minsheng/styles.css / brand.css / mobile-fix.css。
-       导出运行时页面不带 html.shard-live（site/boot.js 在 Date 被冻结时直接返回），所以本文件所有规则都以
-       “html.shard-live” 开头（@keyframes / @font-face / @view-transition 之外无例外；@view-transition 只影响线上导航，对截图无任何视觉作用）——导出时一条都不生效，PNG 与改版前逐像素一致。
+     - render.mjs 冻结 Date 后通过 __SHARD_FORCE__ 启用 html.shard-live，按页面顺序内联样式表。
+       本文件同时影响网页和日报 HTML/PNG，改动须核对双频道导出。
      - 本文件只改：颜色、背景、边框颜色、border-radius→0、切角 clip-path、页首/页脚/外壳。
        不改字体、字号、行高、padding、列宽、网格、.story 的任何高度相关属性；
        因此 alignStoryRows()（桌面逐行对齐）与 mobile-fix.css 的 height:auto !important 重置在线上继续同时有效。
