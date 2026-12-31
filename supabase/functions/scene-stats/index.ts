@@ -1,39 +1,47 @@
-// 场景页的数据接口：把 GoatCounter 的公开计数转发给浏览器，并补上跨域头。
-// 只读取一个固定的公开地址，不接触任何密钥或用户数据。
+import { jsonResponse, withAllowedOrigin } from "../_shared/http.js";
+import { parseCount } from "../_shared/validation.js";
+
 const COUNTER = "https://springhues.goatcounter.com/counter/TOTAL.json";
+const CACHE_MS = 600_000;
+const CACHE_HEADERS = { "Cache-Control": "public, max-age=300, s-maxage=600" };
 
-const HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
-  "Access-Control-Max-Age": "86400"
-};
-
-function json(status: number, body: unknown) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      ...HEADERS,
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store"
-    }
+async function fetchCounts() {
+  const response = await fetch(COUNTER, {
+    headers: { "User-Agent": "springhues-scene" },
+    signal: AbortSignal.timeout(5000)
   });
+  if (!response.ok) throw new Error(`Counter returned HTTP ${response.status}`);
+  const data = await response.json();
+  const visits = parseCount(data?.count);
+  if (visits === null) throw new Error("Invalid counter value");
+  // count_unique 是兼容旧客户端的别名，可能省略。
+  const visitors = parseCount(data.count_unique) ?? visits;
+  return { visits, visitors, updated: new Date().toISOString() };
 }
 
-Deno.serve(async (request: Request) => {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
-  if (request.method !== "GET") return json(405, { error: "method not allowed" });
+// 每个实例只保存公开计数。跨来源共享数据与并发请求，每次按本次来源生成响应头。
+let cached: ReturnType<typeof fetchCounts> | undefined;
+let expiresAt = 0;
 
-  try {
-    const response = await fetch(COUNTER, { headers: { "User-Agent": "springhues-scene" } });
-    if (!response.ok) return json(502, { error: `upstream ${response.status}` });
-    const data = await response.json();
-    return json(200, {
-      visits: Number(data.count) || 0,
-      visitors: Number(data.count_unique) || 0,
-      updated: new Date().toISOString()
+function counts() {
+  if (!cached || Date.now() >= expiresAt) {
+    expiresAt = Date.now() + CACHE_MS;
+    cached = fetchCounts().catch((error) => {
+      cached = undefined;
+      throw error;
     });
-  } catch (error) {
-    return json(502, { error: String(error) });
   }
-});
+  return cached;
+}
+
+Deno.serve(withAllowedOrigin(async (request: Request, origin: string) => {
+  if (request.method !== "GET") {
+    return jsonResponse(405, { error: "仅支持 GET。" }, origin, { Allow: "GET, OPTIONS" });
+  }
+  try {
+    return jsonResponse(200, await counts(), origin, CACHE_HEADERS);
+  } catch (error) {
+    console.error("scene-stats unavailable", error);
+    return jsonResponse(502, { error: "统计服务暂时不可用。" }, origin);
+  }
+}));

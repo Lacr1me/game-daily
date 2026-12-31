@@ -20,6 +20,9 @@ supabase/.cli.env
 
 # Local tool caches and outputs
 .codex/
+.claude/
+.graphflow/
 .graphflow-cache/
+graphflow-out/
 .playwright-cli/
 output/

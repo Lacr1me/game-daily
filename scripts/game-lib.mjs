@@ -1,4 +1,6 @@
 import path from "node:path";
+import { assertPublishTime, beijingDate } from "./lib/time.mjs";
+export { assertPublishTime, beijingDate };
 
 export const GAME_SECTION_COUNTS = {
   features: 2,
@@ -20,21 +22,6 @@ const TEXT_FIELDS = {
   mods: ["name", "summary", "version", "loader", "date", "source", "url"],
   deals: ["name", "discount", "original", "price", "label", "ends", "image", "url"]
 };
-
-export function beijingDate(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(now);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
-
-export function assertPublishTime(date, now = new Date()) {
-  const publishAt = new Date(`${date}T11:00:00+08:00`).getTime();
-  if (!Number.isFinite(publishAt) || now.getTime() < publishAt) {
-    throw new Error(`${date} 日报不得在北京时间 11:00 前发布`);
-  }
-}
 
 export function validateGame(brief, { expectedDate } = {}) {
   const errors = [];
@@ -108,18 +95,32 @@ export function validateGame(brief, { expectedDate } = {}) {
     }
     if (!/^-\d{1,3}%$/.test(item.discount || "")) errors.push(`${label} discount 格式无效`);
     if (!/^¥\d/.test(item.original || "") || !/^¥\d/.test(item.price || "")) errors.push(`${label} 价格必须以 ¥ 开头`);
-    const match = /^(?:截至\s*)?(\d{2})-(\d{2})$/.exec(item.ends || "");
-    if (!match) errors.push(`${label} ends 必须为“截至 MM-DD”`);
-    else if (isDate(brief.date)) {
-      const end = new Date(`${brief.date.slice(0, 4)}-${match[1]}-${match[2]}T23:59:59+08:00`);
-      const edition = new Date(`${brief.date}T00:00:00+08:00`);
-      if (Number.isNaN(end.getTime()) || end < edition) errors.push(`${label} 优惠截止时间不得早于日报日期`);
+    if (isDate(brief.date) && !validDealEnd(brief.date, item.ends, item.saleEndUnix)) {
+      errors.push(`${label} ends 必须为“截至 MM-DD”，日期须有效、未过期并与已提供的截止时间一致`);
     }
   });
   if (Array.isArray(brief.trends)) validateUniqueTextList(brief.trends, "trends", errors);
 
   if (errors.length) throw new Error(`游戏日报校验失败：\n- ${errors.join("\n- ")}`);
   return brief;
+}
+
+// 有官方秒时间戳时直接核对北京时间。仅有月日时才在 180 天内推断跨年。
+export function validDealEnd(date, ends, saleEndUnix) {
+  const match = typeof ends === "string" && /^截至 (\d{2}-\d{2})$/.exec(ends);
+  if (!match) return false;
+  if (saleEndUnix !== undefined) {
+    if (!Number.isSafeInteger(saleEndUnix) || saleEndUnix <= 0) return false;
+    const instant = new Date(saleEndUnix * 1000);
+    if (!Number.isFinite(instant.getTime())) return false;
+    const end = beijingDate(instant);
+    return isDate(end) && end >= date && end.slice(5) === match[1];
+  }
+  const year = Number(date.slice(0, 4));
+  const sameYear = `${year}-${match[1]}`;
+  if (sameYear >= date) return isDate(sameYear);
+  const nextYear = `${year + 1}-${match[1]}`;
+  return isDate(nextYear) && Date.parse(nextYear) - Date.parse(date) <= 180 * 86400000;
 }
 
 export function safePendingPath(root, date) {

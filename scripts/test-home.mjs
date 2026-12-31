@@ -6,7 +6,8 @@
 // - 缓存规则：除入口 main.js 外，site/js 下所有模块的导入路径都不带 ?v=。导出签名只增不改；
 //   确需破坏性改动时改文件名（新文件名即新缓存键），旧文件保留一个版本后再删。
 import assert from 'node:assert/strict';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -253,7 +254,6 @@ await check('classifyFamilies 锚点颜色', () => {
 });
 
 await check('archive：publishAt 过滤、一轮只请求一次、链接改写、失败不抛', async () => {
-  const api = { publishedEditions: (m, now) => m.editions.filter(e => Date.parse(e.publishAt) <= now).sort((a, b) => b.date.localeCompare(a.date)) };
   const manifests = {
     'data/index.json': { editions: [{ date: '2026-10-16', publishAt: '2026-10-16T11:00:00+08:00' }, { date: '2026-10-15', publishAt: '2026-10-15T11:00:00+08:00' }] },
     'data/minsheng/index.json': { editions: [{ date: '2026-10-17', publishAt: '2026-10-17T11:00:00+08:00' }] }
@@ -262,7 +262,7 @@ await check('archive：publishAt 过滤、一轮只请求一次、链接改写�
   const fetchImpl = async url => { calls.push(url); return { ok: true, json: async () => manifests[url] }; };
   const links = [{ k: 'game', href: 'game/' }, { k: 'minsheng', href: 'minsheng/' }].map(l => ({ ...l, setAttribute(n, v) { this.href = v; } }));
   const root = { querySelectorAll: sel => links.filter(l => sel.includes(`"${l.k}"`)) };
-  const archive = createArchive({ fetchImpl, now: () => Date.parse('2026-10-17T10:59:59+08:00'), data: api });
+  const archive = createArchive({ fetchImpl, now: () => Date.parse('2026-10-17T10:59:59+08:00') });
   const r = await archive.applyLinks(root);
   await archive.readManifest('data/index.json');
   assert.equal(calls.length, 2, '同一 manifest 一轮只请求一次');
@@ -271,15 +271,12 @@ await check('archive：publishAt 过滤、一轮只请求一次、链接改写�
   assert.equal(r.minsheng.latest, null);
   assert.equal(await archive.totalEditions(), 2);
   assert.equal(editionHref('game/', { date: '2026-10-16' }), 'game/?date=2026-10-16');
-  const bad = createArchive({ fetchImpl: async () => { throw new Error('boom'); }, data: api });
+  const bad = createArchive({ fetchImpl: async () => { throw new Error('boom'); } });
   const w = console.warn; console.warn = () => {};
   try {
     assert.equal((await bad.readManifest('x')).ok, false);
     assert.equal(await bad.totalEditions(), null, '任一失败时总数为 null');
-    const missing = createArchive({ fetchImpl, data: null });
-    const saved = globalThis.SpringhuesPortalData; delete globalThis.SpringhuesPortalData;
-    assert.equal((await missing.readManifest('data/index.json')).ok, false, 'SpringhuesPortalData 缺失按读取失败处理');
-    if (saved) globalThis.SpringhuesPortalData = saved;
+    assert.equal((await createArchive({ fetchImpl }).readManifest('unknown')).ok, false, '损坏的日报索引按读取失败处理');
   } finally { console.warn = w; }
 });
 
@@ -342,7 +339,7 @@ await check('静态检查：模块说明符、load 助手、CDN、admin、border
     assert.deepEqual(r.errors.filter(e => e.includes('圆角')), [], '出现圆角');
   }
   const html = await readFile(rel('index.html'), 'utf8');
-  assert.ok(html.includes('site/js/main.js?v=') && html.includes('portal-data.js?v=20261017-shard-v1'));
+  assert.ok(html.includes('site/js/main.js?v=') && !html.includes('portal-data.js'));
   assert.ok(!html.includes('character-hero') && !html.includes('data-message-form'));
 });
 
@@ -483,6 +480,55 @@ await check('page-transition：shouldIntercept 真值表、wipe 新旧导出并�
   assert.equal(shouldIntercept(null, loc), false);
 });
 
+await check('主题：跨标签同步，失败或取消的擦除不会锁住下一次切换', async () => {
+  const { bindTheme, currentTheme, requestTheme, THEME_REQUEST } = await imp('site/js/core/theme.js');
+  const { KEYS } = await imp('site/js/core/store.js');
+  const saved = new Map(['window', 'document', 'localStorage'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  const attrs = () => ({ setAttribute(k, v) { this[k] = v; }, getAttribute(k) { return this[k]; } });
+  const button = Object.assign(new EventTarget(), attrs());
+  const meta = attrs();
+  const mq = Object.assign(new EventTarget(), { matches: false });
+  const win = Object.assign(new EventTarget(), { matchMedia: () => mq });
+  const doc = { documentElement: attrs(), querySelector: () => meta };
+  const storage = { getItem(k) { return this[k]; }, setItem(k, v) { this[k] = v; } };
+  const sync = value => win.dispatchEvent(Object.assign(new Event('storage'), { key: KEYS.theme, newValue: value }));
+  try {
+    for (const [key, value] of Object.entries({ window: win, document: doc, localStorage: storage })) {
+      Object.defineProperty(globalThis, key, { value, configurable: true });
+    }
+    let calls = 0;
+    const changes = [];
+    const change = bindTheme(button, value => changes.push(value), async ({ onCover }) => {
+      calls++;
+      if (calls === 1) throw new Error('WAAPI unavailable');
+      if (calls === 2) return; // 另一次动画取消了擦除
+      if (calls === 3) sync('day'); // 等待动画时，另一标签先完成选择
+      onCover();
+    });
+    await change('night');
+    assert.equal(meta.content, '#0D1850');
+    assert.match(button['aria-label'], /当前夜间/);
+    await change('day');
+    assert.equal(storage[KEYS.theme], 'day');
+    await change('night');
+    assert.equal(currentTheme(), 'day', '动画回调不能覆盖其他标签页较新的选择');
+    let received;
+    win.addEventListener(THEME_REQUEST, e => { e.preventDefault(); received = change(e.detail); });
+    requestTheme('night');
+    await received;
+    assert.equal(calls, 4);
+    assert.equal(currentTheme(), 'night');
+    sync(null);
+    assert.equal(currentTheme(), 'day');
+    assert.deepEqual(changes, ['day', 'night', 'day', 'day', 'night', 'day']);
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+});
+
 await check('shell 链接表：无 admin，页脚五个目标，菜单含首页锚点；shell 不依赖首页专属模块', async () => {
   const { PRIMARY, PAGES, FOOTER, pageInfo } = await imp('site/js/shell/links.js');
   const all = JSON.stringify([PRIMARY, PAGES, FOOTER]);
@@ -515,8 +561,9 @@ await check('boot.js：Date 被冻结（日报导出器）时不启用外壳；�
     const ctx = {
       Date: dateClass, performance: { getEntriesByType: () => [{ type: 'navigate' }] }, location: { origin: 'https://springhues.com' },
       localStorage: { getItem: () => stored }, URL,
+      MutationObserver: class { observe() {} disconnect() {} },
       matchMedia: q => ({ matches: q.includes('reduced-motion') ? reduced : dark }),
-      document: { referrer, documentElement: { setAttribute: (k, v) => { attrs[k] = v; }, classList: { add: (...c) => c.forEach(x => classes.add(x)) } }, querySelector: () => null }
+      document: { referrer, addEventListener() {}, documentElement: { setAttribute: (k, v) => { attrs[k] = v; }, classList: { add: (...c) => c.forEach(x => classes.add(x)) } }, querySelector: () => null }
     };
     ctx.globalThis = ctx;
     vm.runInNewContext(src, ctx);
@@ -583,4 +630,71 @@ await check('docs/shard-style.md 与 shard-theme.css / tokens.css 一致；提�
   }
   assert.ok(!/(?:gs|GS)ap|Scroll(?:Trigger)|\bFl(?:ip)\b/.test(md), '文档不得出现已移除的动画库字样');
 });
+
+await check('跨期时间按北京时间 11 点计算，延迟发布会重试且不会越过下次发布', async () => {
+  const { nextCheckAt } = await imp('site/js/data/daily-refresh.js');
+  const release = Date.parse('2026-11-21T11:00:00+08:00');
+  assert.equal(nextCheckAt('2026-11-20', release - 1), release);
+  assert.equal(nextCheckAt('2026-11-19', release - 1), release);
+  assert.equal(nextCheckAt('2026-11-20', release), release + 60000);
+  assert.equal(nextCheckAt('2026-11-21', release + 1), release + 86400000);
+});
+
+await check('detail.css：browser 载体具横向宽高比，不再退回 1:1', async () => {
+  const detailCss = await readFile(rel('site/css/detail.css'), 'utf8');
+  const m = /\.detail-card\[data-carrier="browser"\]\s*\{([^}]*)\}/.exec(detailCss);
+  assert.ok(m, 'detail.css 缺少 .detail-card[data-carrier="browser"] 规则');
+  const ar = /--ar:\s*(\d+)\s*\/\s*(\d+)/.exec(m[1]);
+  assert.ok(ar && Number(ar[1]) > Number(ar[2]), `browser 载体应为横向比例：${m[1]}`);
+});
+
+await check('slice-shop：stats.js 过滤未到 publishAt 的期次；three-scene.js 初始方位角在拖动范围内', async () => {
+  const { publishedEditions } = await imp('site/js/scene/stats.js');
+  assert.equal(publishedEditions, (await imp('site/js/data/editions.js')).publishedEditions);
+  const now = Date.parse('2026-11-24T10:59:59+08:00');
+  const list = publishedEditions({
+    editions: [
+      { date: '2026-11-24', publishAt: '2026-11-24T11:00:00+08:00' },
+      { date: '2026-11-23', publishAt: '2026-11-23T11:00:00+08:00' },
+      { date: 'bad-date', publishAt: '2026-11-22T11:00:00+08:00' },
+      { date: '2026-11-22' },
+      { date: '2026-11-25' }
+    ]
+  }, now);
+  assert.deepEqual(list.map(x => x.date), ['2026-11-23', '2026-11-22']);
+  const { INITIAL_AZIMUTH, AZIMUTH_RANGE } = await imp('site/js/scene/three-scene.js');
+  assert.ok(INITIAL_AZIMUTH > AZIMUTH_RANGE[0] && INITIAL_AZIMUTH < AZIMUTH_RANGE[1], '初始方位角必须落在拖动限幅内');
+});
+
+await check('build-site copyWorks：排除开发源码并保留所有运行时作品文件', async () => {
+  const { copyWorks } = await imp('scripts/build-site.mjs');
+  const tempDir = await mkdtemp(path.join(tmpdir(), 'springhues-works-'));
+  try {
+    await copyWorks(rel('works'), tempDir);
+    const forbidden = new Set(['build.mjs', 'test-stats.mjs', 'kit', 'src', 'README.md', 'SOURCES.md', 'content.mjs', 'machine.mjs', 'model.mjs']);
+    const checkTree = async dir => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        assert.ok(!forbidden.has(entry.name), `copyWorks 不应复制开发文件/目录：${path.join(dir, entry.name)}`);
+        if (entry.isDirectory()) await checkTree(path.join(dir, entry.name));
+      }
+    };
+    await checkTree(tempDir);
+    for (const must of [
+      'agent-anatomy/index.html', 'agent-anatomy/prompt.txt',
+      'vllm-anatomy/index.html', 'vllm-anatomy/prompt.txt',
+      'deepinfer-anatomy/index.html', 'deepinfer-anatomy/prompt.txt',
+      'springhues-bookstore/index.html', 'springhues-bookstore/prompt.txt', 'springhues-bookstore/THIRD-PARTY-NOTICES.txt',
+      'ai-desktop-starter/index.html', 'ai-desktop-starter/AI-desktop-starter.html.txt',
+      'simple-download/index.html', 'simple-download/live.js', 'simple-download/licenses/anatomy.txt',
+      'slice-shop/index.html', 'slice-shop/prompt.txt',
+      'asterion/index.html', 'asterion/prompt.txt',
+      'three-body-observatory/index.html', 'three-body-observatory/prompt.txt'
+    ]) {
+      assert.ok((await stat(path.join(tempDir, must))).size > 0, `copyWorks 遗漏运行时文件：${must}`);
+    }
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
 console.log(`首页(SHARD)单测通过：${checks} 组`);

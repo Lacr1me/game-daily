@@ -1,7 +1,7 @@
 import process from "node:process";
 import { readFile } from 'node:fs/promises';
 import { acquireRunLease, appendResearchLedger, checkpointRunState, createReadyProof, freezeSteamDiscovery, initializeRunState, mergeSourceAudits, queryRunState, reconcileRunState, releaseRunLease } from "./daily-operations.mjs";
-import { beijingDate } from "./game-lib.mjs";
+import { beijingDate } from "./lib/time.mjs";
 
 const root = process.cwd();
 const [command = "status"] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));

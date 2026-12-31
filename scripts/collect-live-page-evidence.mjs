@@ -1,9 +1,10 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadPlaywright } from './collect-steam-discovery.mjs';
+import { launchCollectorBrowser } from './lib/browser-runtime.mjs';
 import { probeRenderedEdition } from './health-browser-probe.mjs';
 import { sha256, verifyPageEvidence } from './health-lib.mjs';
+import { parseCliArgs, validatePng3840 } from './lib/fs-atomic.mjs';
 
 // Uses the bundled library directly: no Playwright CLI daemon or personal profile.
 export async function collectLivePageEvidence({ root = process.cwd(), channel, date, base = 'https://springhues.com', out } = {}) {
@@ -25,16 +26,7 @@ export async function collectLivePageEvidence({ root = process.cwd(), channel, d
   const latestDate = editions[0].date;
   const historyDate = editions.find(item => item.date < date)?.date;
   const localPng = await readFile(path.join(root, 'downloads', channel, `${date}.png`));
-  const { chromium } = await loadPlaywright();
-  const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-  let proxy;
-  // Loopback verification must not leave the machine through an inherited proxy.
-  if (proxyUrl && !loopback) {
-    const u = new URL(proxyUrl);
-    if (!['http:', 'https:', 'socks5:'].includes(u.protocol) || u.username || u.password) throw new Error('PROXY_UNSUPPORTED: require an existing credential-free proxy');
-    proxy = { server: u.origin };
-  }
-  const browser = await chromium.launch({ channel: 'msedge', headless: true, ...(proxy ? { proxy } : {}) });
+  const browser = await launchCollectorBrowser({ loopback });
   try {
     const context = await browser.newContext({ locale: 'zh-CN', acceptDownloads: true, serviceWorkers: 'block' });
     const page = await context.newPage();
@@ -58,8 +50,8 @@ export async function collectLivePageEvidence({ root = process.cwd(), channel, d
     if (error) throw new Error(`PNG_DOWNLOAD_FAILED: ${error}`);
     const bytes = await readFile(await download.path());
     if (!bytes.equals(localPng)) throw new Error('PNG_HASH_MISMATCH: downloaded bytes differ from local public PNG');
-    if (bytes.length < 24 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) || bytes.readUInt32BE(16) !== 3840) {
-      throw new Error('PNG_INVALID: require a real 3840px PNG');
+    try { validatePng3840(bytes, 'Downloaded'); } catch (cause) {
+      throw new Error('PNG_INVALID: require a real 3840px PNG', { cause });
     }
     const acceptance = { download: { url: download.url(), filename: download.suggestedFilename(), bytes: bytes.length, width: 3840, sha256: sha256(bytes) } };
     if (historyDate) {
@@ -88,7 +80,7 @@ export async function collectLivePageEvidence({ root = process.cwd(), channel, d
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const args = Object.fromEntries(process.argv.slice(2).map(arg => { const i = arg.indexOf('='); return [arg.slice(2, i), arg.slice(i + 1)]; }));
+    const args = parseCliArgs(process.argv.slice(2), { strings: ['channel', 'date', 'base', 'out'] });
     const result = await collectLivePageEvidence({ channel: args.channel, date: args.date, base: args.base, out: args.out });
     console.log(JSON.stringify(result, null, 2));
   } catch (error) { console.error(error.message); process.exitCode = 1; }

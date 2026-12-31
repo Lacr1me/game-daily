@@ -1,18 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
-import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { launchCollectorBrowser, loadPlaywright } from './lib/browser-runtime.mjs';
+import { parseCliArgs, sha256 } from './lib/fs-atomic.mjs';
+import { assertBeforeFreezeCutoff as assertWindow } from './lib/time.mjs';
 
 export const SOURCE_URL = 'https://store.steampowered.com/search/?specials=1&cc=cn&l=schinese';
-export const sha256 = data => createHash('sha256').update(data).digest('hex');
-
-export function assertWindow(date, now = new Date()) {
-  const local = new Date(now.getTime() + 8 * 3600000).toISOString();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date !== local.slice(0, 10)) throw new Error('DATE_NOT_TODAY: discovery must use actual Beijing date');
-  if (local.slice(11, 19) >= '08:00:00') throw new Error('FREEZE_WINDOW_CLOSED: discovery must finish before 08:00 Beijing');
-}
+export { assertWindow, loadPlaywright, sha256 };
 
 export function assertSource(url, method = 'GET') {
   const u = new URL(url);
@@ -20,15 +14,6 @@ export function assertSource(url, method = 'GET') {
   const entries = [...u.searchParams.entries()].sort();
   const expected = [['cc', 'cn'], ['l', 'schinese'], ['specials', '1']];
   if (JSON.stringify(entries) !== JSON.stringify(expected)) throw new Error('SOURCE_REJECTED: region, language, default ordering and first page must be unchanged');
-}
-
-export async function loadPlaywright() {
-  const root = path.join(os.homedir(), '.cache', 'codex-runtimes');
-  for (const name of await fs.readdir(root)) {
-    const anchor = path.join(root, name, 'dependencies', 'node', 'package.json');
-    try { return createRequire(anchor)('playwright'); } catch { /* Try next bundled runtime. */ }
-  }
-  throw new Error('PLAYWRIGHT_MISSING: no bundled runtime Playwright found');
 }
 
 // Runs in an empty browser page. Parse the saved response, never mutable live DOM.
@@ -79,15 +64,7 @@ export async function collect(date, out) {
   const relative = path.relative(path.resolve('output'), target);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || !target.endsWith('.json')) throw new Error('OUTPUT_REJECTED: use a new JSON file under output/');
   await fs.mkdir(path.dirname(target), { recursive: true });
-  const { chromium } = await loadPlaywright();
-  const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-  let proxy;
-  if (proxyUrl) {
-    const u = new URL(proxyUrl);
-    if (!['http:', 'https:', 'socks5:'].includes(u.protocol) || u.username || u.password) throw new Error('PROXY_UNSUPPORTED: require existing credential-free proxy');
-    proxy = { server: u.origin };
-  }
-  const browser = await chromium.launch({ channel: 'msedge', headless: true, ...(proxy ? { proxy } : {}) });
+  const browser = await launchCollectorBrowser();
   try {
     const context = await browser.newContext({ locale: 'zh-CN', serviceWorkers: 'block', javaScriptEnabled: false });
     const page = await context.newPage();
@@ -114,7 +91,7 @@ export async function collect(date, out) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const args = Object.fromEntries(process.argv.slice(2).map(arg => { const i = arg.indexOf('='); return [arg.slice(2, i), arg.slice(i + 1)]; }));
+    const args = parseCliArgs(process.argv.slice(2), { strings: ['date', 'out', 'replay'] });
     const result = args.replay ? await replay(path.resolve(args.replay)) : await collect(args.date, args.out || '');
     console.log(JSON.stringify(result, null, 2));
   } catch (error) { console.error(error.message); process.exitCode = 1; }

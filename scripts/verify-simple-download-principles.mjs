@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { loadPlaywright } from './collect-steam-discovery.mjs';
+import { loadPlaywright } from './lib/browser-runtime.mjs';
 import { CONTENT } from './simple-download-principles/content.mjs';
 
 const base = process.argv.find(arg => arg.startsWith('--base='))?.slice(7) || 'http://127.0.0.1:4287';

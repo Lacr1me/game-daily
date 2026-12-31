@@ -1,27 +1,46 @@
-# 每日简报双频道网站
+# Springhues 个人作品站
 
-一个每天北京时间 11:00 更新的静态日报网站，包含两个独立频道：
+[springhues.com](https://springhues.com/) 展示软件工具、游戏资源、网页设计和每日简报。首页及各频道使用原生 HTML、CSS、JavaScript 和 JSON，Node.js 负责本地预览、检查与构建。主站无需安装 npm 依赖。
 
-- `/minsheng/`：民生日报，每期固定 35 条中国时政与民生、全球国际、中国科技和 AI 科技新闻，并包含数据速览。
-- `/game/`：游戏方块日报，保留中国游戏、Minecraft、Mod 与 Steam 优惠内容。
-- `/`：双频道门户，显示两个频道最新已发布期次。
+| 维护内容 | 入口 |
+| --- | --- |
+| 首页与作品墙 | [首页结构](index.html)、[启动脚本](site/js/main.js)、[作品清单](site/works.json) |
+| 站内作品与软件下载 | [作品目录](works/)、[客户端更新清单](updates/)、[网站交接手册](docs/HANDOFF.md) |
+| 游戏与民生日报 | [游戏页](game/index.html)、[民生页](minsheng/index.html)、[日报运行手册](docs/daily-runbook.md) |
+| 主题、交互与导出样式 | [SHARD 风格规范](docs/shard-style.md)、[共享样式](site/css/shard-theme.css) |
+| 留言与隐私 | [留言簿](messages/index.html)、[隐私说明](privacy/index.html)、[服务端](supabase/) |
 
-两个频道都支持 `?date=YYYY-MM-DD` 历史日期链接。前端按照 `publishAt` 隐藏未到发布时间的内容，并在每期页面最下方提供对应日期的 3840px PNG 原图下载按钮；公开文件位于 `downloads/minsheng/` 和 `downloads/game/`。
+## 本地预览
 
-## 本地预览与验证
+在仓库根目录使用 Node.js 启动预览服务。Pages 工作流使用 Node.js 22。
 
 ```powershell
-node scripts/build-embedded.mjs
-node scripts/build-site.mjs
-node scripts/test-site.mjs
 node scripts/serve.mjs
 ```
 
-然后访问 `http://localhost:4173`。构建产物位于 `dist/`，只包含公开网页和已发布数据，不包含 `data/.pending/` 草稿。
+打开 [本地首页](http://127.0.0.1:4173/)。服务直接读取当前目录，刷新即可查看修改，按 Ctrl+C 停止。作品分类和详情支持 `/#cat=software`、`/#work=simple-download-windows` 等链接。
+
+如工作区包含 `offline-homepage-editor/`，可直接双击其中的 `index.html` 试排版。编辑器把布局保存在当前浏览器，支持 JSON 导入导出。保存或导出都不会改动正式首页。部署包和公开源码镜像都排除该目录。
+
+## 构建与发布
+
+按[验证映射](docs/daily-runbook.md#验证映射)选择检查范围。改动含 `build.mjs` 的独立作品时，先按作品目录里的说明生成其 `index.html`。主站构建只复制这些作品的成品、提示词和许可说明。
+
+推送到 `main` 会触发 [Pages 工作流](.github/workflows/pages.yml)。工作流重建游戏日报离线数据，运行测试，构建并校验 `dist/` 后部署。部署结果与线上页面需分别核实。
+
+`scripts/build-site.mjs` 会清空并重建 `dist/`。若已有构建产物或正在制作日报，请在包含待验修改的隔离工作树构建。当前 Android 官网链接使用站内 APK 副本，构建时需要从指定的 GitHub Release 获取并校验安装包。完整步骤见[交接手册](docs/HANDOFF.md)。
+
+## 每日简报
+
+游戏日报覆盖游戏新闻、Minecraft 资源与 Steam 优惠。民生日报每期包含 35 条新闻与数据速览。两个频道各保留最近 7 期，按北京时间 11:00 的 `publishAt` 过滤，支持 `?date=YYYY-MM-DD` 和当期 3840px PNG 下载。无效或尚未发布的日期回退到最新已发布期。
+
+打开时显示最新一期的页面会在发布时间检查索引。新一期的正文读取成功后，日期、归档和下载链接一起更新。历史期保持在选定日期。页面在后台或归档窗口打开时暂停检查，恢复阅读后再检查到期的更新。
+
+本地定时任务分别负责两频道制作和发布补跑。来源登记在 [daily-sources.json](config/daily-sources.json)，当日证据保存在 `artifacts/operations/`，候选放在 `data/.pending/`。这些本地材料均不随 Pages 部署。制作、补跑与发布从[状态优先入口](docs/daily-runbook.md#状态优先入口)开始。
 
 ## 留言系统配置
 
-首页快捷留言与 `/messages/` 留言簿使用 Supabase Postgres、两个 Edge Function 和 Cloudflare Turnstile。仓库默认将 `message-config.js` 留空，因此未配置服务时表单会安全禁用，不会把留言写到未知地址。
+首页链接到 `/messages/` 留言簿。公开留言使用 Supabase Postgres、`submit-message` 与 `list-messages` 两个 Edge Function 和 Cloudflare Turnstile。配置不完整时表单会禁用。以下步骤适用于首次部署留言服务。
 
 1. 新建 Supabase 项目和 Cloudflare Turnstile Invisible Widget，把 `springhues.com` 与 `localhost` 加入允许主机。
 2. 安装并登录 Supabase CLI，然后关联项目并应用迁移：
@@ -62,44 +81,18 @@ node scripts/test-messages.mjs
 
 正式开放前必须确保自定义域名 HTTPS 证书有效并强制 HTTPS。
 
-单独校验民生日报：
+## 本地校验日报正文
+
+在仓库根目录读取各频道最近一期的实际文件名。民生来源策略 v2 还需要对应日期的来源审计，默认从本地 `artifacts/operations/` 读取，也可将审计文件路径作为第二个参数传入。
 
 ```powershell
-node scripts/validate-minsheng.mjs data/minsheng/2026-08-23.json
+$game = Get-Content -Raw -LiteralPath data/index.json | ConvertFrom-Json
+$civic = Get-Content -Raw -LiteralPath data/minsheng/index.json | ConvertFrom-Json
+node scripts/validate-game.mjs $game.editions[0].file
+node scripts/validate-minsheng.mjs $civic.editions[0].file
 ```
 
-单独校验游戏日报或检查当天本地与线上发布健康状态：
-
-```powershell
-node scripts/validate-game.mjs data/2026-08-23.json
-node scripts/check-daily-health.mjs --live=https://springhues.com
-```
-
-## 每日自动更新
-
-日报由绑定到本地“日报设计”项目的 Codex 定时任务执行，不再通过仓库脚本调用 OpenAI API，也不需要 `OPENAI_API_KEY`：
-
-1. 每天北京时间 05:00—10:00 每小时整点运行游戏频道制作任务，05:30—10:30 每小时半点运行民生频道制作任务。两个专职 Codex 任务错峰接力，分别读取本频道模板和 `docs/daily-runbook.md`，按当天结构化状态续跑，不复用上一次运行的聊天上下文。
-2. 每轮先取得自动过期运行租约，防止并发修改；检索过程增量写入当天 `run-state.json` 与 `research-ledger.jsonl`，10:50 后只进行发布前校验和必要修正。两个频道独立校验，一个频道失败不会阻塞另一个频道。
-3. 通过校验的草稿先保存在未公开、被 Git 忽略的 `data/.pending/`。
-4. 北京时间 11:00 后发布成功频道，更新归档索引，将当天 3840px PNG 写入对应 `downloads/` 目录并提交到 `main`。
-5. `main` 分支更新后，`.github/workflows/pages.yml` 强制重建嵌入数据、运行完整测试并构建；任何失败都会阻止部署。
-6. 11:01与11:31以另一个全新独立任务运行发布健康检查和精确补跑：第一次在11:00门禁开放后立即正常发布，第二次只重试明确失败项；11:31后仍失败才保留上一期并通知人工。
-
-每次发布还必须通过日期一致性、来源完整性和就绪证明门禁：归档日期、正文日期、期号、文件名和 11:00 发布时间必须完全对应；候选JSON、渲染HTML、渲染PNG与公开PNG的哈希必须匹配，PNG宽度必须为3840px；游戏资讯只能来自日报当天或前一天，新一期配图必须使用以当天日期开头的独立文件名；Minecraft 整合包保留真实发布日期，但必须提供当天或前一天的中国社区热度证据；Steam 网页收录当天检索并核验出的全部合格热门优惠，不设24项上限，静态PNG只展示排序前6项。两个频道都会与最近 7 期比对标题和原文链接；持续有效的 Steam 优惠允许跨日出现，但必须由当天完整检索账本重新核验。11:01/11:31 健康检查与 GitHub Pages 部署复用同一套门禁。
-
-统一来源名称、别名和栏目必查集合位于 `config/daily-sources.json`。运行与补跑命令、审计快照规则及健康检查决策顺序见 `docs/daily-runbook.md`。
-
-仓库中不包含自动模型生成调用。若定时任务未运行或当天生成失败，网站继续展示最近一期有效内容，不发布空日报。计划时间是目标时间，实际完成时间可能受本地执行环境、检索和部署耗时影响。
-
-需要人工发布已经准备好的草稿时，可在北京时间 11:00 后运行：
-
-```powershell
-node scripts/publish-minsheng.mjs
-node scripts/publish-brief.mjs
-node scripts/build-embedded.mjs
-node scripts/test-site.mjs
-```
+正文校验只覆盖对应数据规则。正式发布另需核对就绪证明、发布事务、部署与线上结果，详见[发送成功判定](docs/daily-runbook.md#发送成功判定)。
 
 ## 民生日报数据约定
 

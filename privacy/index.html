@@ -21,13 +21,14 @@
       <div class="sd-wrap">
         <p class="sd-eyebrow" data-sd-reveal="0">PRIVACY NOTICE</p>
         <h1 class="sd-h1" data-sd-reveal="1"><span class="en" aria-hidden="true">Privacy</span><span class="cn">隐私说明</span></h1>
-        <p class="privacy-lead sd-lead" data-sd-reveal="2">本说明适用于 Springhues 的浏览器本地偏好、匿名访问统计，以及留言提交、审核和公开展示功能。最后更新：2026 年 10 月 24 日。</p>
+        <p class="privacy-lead sd-lead" data-sd-reveal="2">本说明适用于 Springhues 的浏览器本地偏好、匿名访问统计，以及留言提交、审核和公开展示功能。最后更新于 2027 年 1 月 1 日。</p>
       </div>
     </header>
     <div class="sd-wrap privacy-body">
     <section class="sd-plate sd-plate--blade" data-sd-reveal="0">
       <h2 class="sd-h2">浏览器本地偏好与搜索</h2>
-      <p>首页会在当前浏览器的本地存储中保存三项偏好：昼夜主题（springhues.home.theme）、开场动画上次播放时间（springhues.home.introAt）和本次是否已看过开场（springhues.home.introSeen）。它们只用于记住你的选择与让二次访问更快，不包含个人信息，不会上传到服务器，也不与账号关联。清除网站数据即可删除。</p>
+      <p>首页在浏览器的 localStorage 中保存昼夜主题（springhues.home.theme）和开场动画上次播放时间（springhues.home.introAt）。本次是否看过开场（springhues.home.introSeen）存在当前标签页的 sessionStorage 中，关闭标签页时通常会清除。这些偏好不会上传到服务器。你可以清除网站数据来删除它们。</p>
+      <p>「三体 · 星系实时观测」在 localStorage 中保存四项数据（threebody.*），包括观测偏好（prefs）、文明历史（history）、文明编号（counter）和开场播放标记（introSeen）。这些数据仅用于本机恢复观测记录和设置，清除网站数据后无法恢复。</p>
       <p>作品筛选和命令面板搜索在浏览器中完成，不发送专门的搜索或统计请求。为了便于分享和返回，分类及作品 ID 会写入页面地址；打开或分享这样的地址时，相关信息会包含在地址中，网站托管服务可能记录该次访问地址。</p>
       <p>「AI 桌面入门 · 离线教程合集」会在当前浏览器的本地存储中保存明暗主题、阅读字号、学习完成标记及终端类型偏好，仅用于恢复阅读状态，不会上传到服务器。教程内的练习是浏览器中的离线模拟，不连接真实 AI 服务，不执行本机命令；清除网站数据即可删除这些偏好。</p>
       <p>打开外部项目或下载链接后，将适用对应网站的隐私政策。</p>
@@ -38,23 +39,25 @@
       <p>本站使用 GoatCounter 统计访问量。它会记录被访问的页面地址、来源网站和浏览器类型，用于了解哪些内容被查看。</p>
       <p>它不使用 Cookie，不采集能识别你身份的信息，也不跨站跟踪。统计数据只作汇总查看，不展示个人访问记录。详见 <a href="https://www.goatcounter.com/privacy" rel="external noopener noreferrer">GoatCounter 隐私政策</a>。</p>
       <p>「四季书屋 · 访客风景」会公开展示本站已有 GoatCounter 服务的匿名汇总计数，并据此生成最多 24 位场景人物。人物只是计数的视觉代表，不与任何真实个人对应；页面不提供个人访问明细，也不将汇总计数表示为当前在线人数。</p>
-      <p>公开计数缓存最长约 4 小时，读取失败时显示标注时间的保存快照或不可用状态。该作品仅在 springhues.com 正式网站记录访问；本地预览不发送访问记录，作品页不新增 Cookie 或浏览器本地存储。</p>
+      <p>「切片小店」也会按匿名汇总计数生成街景行人。该页面会请求托管在 Supabase 的 scene-stats 接口，由它读取并缓存 GoatCounter 的公开计数。「四季书屋」也可能通过这个接口获取汇总值。读取失败时，页面会尝试使用站内快照。公开计数有缓存延迟，不能据此判断当前在线人数。</p>
+      <p>这两项作品只在正式域名 springhues.com 和 www.springhues.com 的 HTTPS 页面记录访问。本地预览仍可能请求公开统计数据，但不会加载这两页的访问记录脚本。</p>
     </section>
 
     <section class="sd-plate sd-plate--blade" data-sd-reveal="0">
       <h2 class="sd-h2">我们处理哪些信息</h2>
-      <p>提交留言时，我们处理你填写的昵称与留言正文，并保存提交时间、审核状态及批准时间。昵称会保存在你的浏览器本地，方便下次填写。</p>
+      <p>提交留言时，我们处理你填写的昵称与留言正文，并保存提交时间、审核状态及批准时间。提交成功后，浏览器会将昵称保存在 localStorage 的 springhues-message-nickname 项中，方便下次填写。清除网站数据可以删除本机保存的昵称，不会删除已经提交的留言。</p>
       <p>为了限制滥用，服务端会把请求来源地址转换为带秘密盐值的不可逆来源哈希；留言数据库不保存原始 IP 地址。</p>
     </section>
 
     <section class="sd-plate sd-plate--blade" data-sd-reveal="0">
       <h2 class="sd-h2">信息如何使用</h2>
-      <p>新留言首先进入待审核队列。只有被批准的昵称、正文和批准时间会在公开留言页展示；被拒绝或仍待审核的内容不会公开。</p>
+      <p>审核通过后，昵称、留言正文和批准时间会公开展示。如有站长回复，回复内容和时间也会公开。仍待审核或已拒绝的留言不会公开。</p>
+      <p>留言页可见时，每 30 秒自动检查一次公开留言和回复。切回该标签页时也会刷新。</p>
     </section>
 
     <section class="sd-plate sd-plate--blade" data-sd-reveal="0">
       <h2 class="sd-h2">Cloudflare Turnstile</h2>
-      <p>留言表单使用 Cloudflare Turnstile 区分正常访客与自动化程序。Turnstile 会处理提供安全验证所必需的技术信号，但不会读取留言表单内容。有关 Cloudflare 如何处理相关数据，请参阅其 <a href="https://www.cloudflare.com/turnstile-privacy-policy/" rel="external noopener">Turnstile Privacy Addendum</a> 和 <a href="https://www.cloudflare.com/policies/privacy/" rel="external noopener">Privacy Policy</a>。</p>
+      <p>留言表单使用 Cloudflare Turnstile 区分正常访客与自动化程序。网站会把验证令牌和请求来源 IP 地址发给 Cloudflare 校验，不会把昵称或留言正文发给它。有关数据处理方式，请参阅 <a href="https://www.cloudflare.com/turnstile-privacy-policy/" rel="external noopener noreferrer">Turnstile Privacy Addendum</a> 和 <a href="https://www.cloudflare.com/policies/privacy/" rel="external noopener noreferrer">Privacy Policy</a>。</p>
     </section>
 
     <section class="sd-plate sd-plate--blade" data-sd-reveal="0">

@@ -13,7 +13,7 @@
      8. Reveal        [data-sd-reveal]（与 core 动效同缓动，reduced-motion 下不隐藏）
 
    规则
-     - 所有规则都门控在 html.shard-live 之下：日报导出器截图时页面不带该类（见 site/boot.js），因此导出视觉不受影响。
+     - 所有规则都限定在 html.shard-live 下。日报导出器通过 __SHARD_FORCE__ 启用该类，主题改动须复核双频道导出。
      - 数值与 site/css/tokens.css 逐项相同（check-shard-style.mjs 会比对）；新增的 --sd-* 只在本文件定义。
      - 零圆角：border-radius 只能是 0；仅 .sd-dot / .sd-avatar 允许 50%。
      - 蓝约 60%、冷白约 30%、勃艮第红 ≤10% 且只当“刃”（角标、关键按钮、强调线、悬停描边、焦点底色）。

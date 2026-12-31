@@ -1,6 +1,20 @@
 import { assertGamePublishCandidate, assertMinshengPublishCandidate, loadArchiveComparisonBriefs } from './archive-consistency.mjs';
-import { assertPublishTime, beijingDate } from './game-lib.mjs';
+import { assertPublishTime, beijingDate } from './lib/time.mjs';
 import { runPublishTransaction } from './publish-transaction.mjs';
+
+export function parsePublishArgs(argv) {
+  const options = {};
+  for (const arg of argv) {
+    const match = /^--(run-id|date)=(.+)$/.exec(arg);
+    if (!match) throw new Error(`不支持发布参数：${arg}。仅支持 --run-id=ID 和 --date=YYYY-MM-DD。只读检查请用 daily-preflight.mjs。`);
+    const [, name, value] = match;
+    const key = name === 'run-id' ? 'runId' : 'date';
+    if (Object.hasOwn(options, key)) throw new Error(`重复的发布参数：--${name}`);
+    if (key === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('发布日期格式应为 YYYY-MM-DD');
+    options[key] = value;
+  }
+  return options;
+}
 
 const steps=['prepared','content-written','index-written','embedded-written','complete'];
 export async function publishChannel({root=process.cwd(), date=beijingDate(), channel, runId, now, afterBoundary, operations, preflightModule}={}) {

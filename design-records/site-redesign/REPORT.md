@@ -67,7 +67,7 @@ GSAP 许可（单列，请确认）：
 其他：
 1. 隐私页：已删除过期的"资源收藏"段，改为"浏览器本地偏好与搜索"，列出 `springhues.home.theme / introAt / introSeen`。"最后更新"日期未改，等你决定。
 2. AGENTS.md 与 docs 同步：AGENTS.md 目录入口仍描述旧门户（`portal.css`、`portal.js`）。`docs/personal-site.md` 已改，但按 AGENTS.md 属于规则文档，是否同步需你批准；本次未改 AGENTS.md。
-3. 旧文件去留：`home.css`、`portal.js` 因测试引用而保留；`scripts/verify-personal-site.mjs` 仍断言旧标题"资源收藏与搜索"（不在 pages.yml 内），可同步断言或下线。
+3. 旧文件去留：`home.css`、`portal.js` 因测试引用而保留。断言旧标题“资源收藏与搜索”的 `scripts/verify-personal-site.mjs` 后续已下线，新首页回归见 `scripts/test-home.mjs`。
 4. 占位文案：副标题"切开颜色，留下作品"、关于区、版权行、作品名与简介、拟声词、各作品链接（`#`）均为占位。
 5. 英文装饰标签（SKIP / SCROLL / Ctrl K / ALL 14 等）是否保留。均有中文主标签或 `aria-hidden`。
 6. 颜色取采样值 `#0537B4` / `#90072A`，而非标准 `#002FA7`。

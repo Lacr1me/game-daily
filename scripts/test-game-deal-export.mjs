@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import os from 'node:os';
-const runtime=path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs');
-const {chromium}=await import(pathToFileURL(runtime));
+import { loadPlaywright } from './lib/browser-runtime.mjs';
 
 const html = process.argv.find(value=>value.startsWith('--html='))?.slice(7);
 if (!html) throw Error('Usage: node scripts/test-game-deal-export.mjs --html=<canonical game HTML>');
+const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({channel:'msedge',headless:true});
 try {
  for (const width of [1920,390]) {

@@ -38,7 +38,9 @@ if (!configured) {
   loginForm.querySelector("button").disabled = true;
   setStatus(loginStatus, "后台登录尚未完成部署配置。", "error");
 } else {
-  auth.session().then((session) => session ? openDashboard(session) : showLogin()).catch((error) => showLogin(error.message));
+  auth.session().then((session) => session ? openDashboard(session) : showLogin()).catch((error) => {
+    if (error.code !== "SESSION_CHANGED") showLogin(error.message, "error");
+  });
 }
 
 loginForm.addEventListener("submit", async (event) => {
@@ -110,14 +112,17 @@ async function openDashboard(session) {
   await loadWebsitePage({ reset: true });
 }
 
-function showLogin(message = "") {
+function showLogin(message = "", state = "success") {
   dashboard.hidden = true;
   loginPanel.hidden = false;
+  sessionEmail.textContent = "";
   list.replaceChildren();
+  loadMore.hidden = true;
+  setStatus(queueStatus, "", "");
   nextCursor = null;
   messagesLoaded = false;
   for (const state of Object.values(logStates)) resetLogState(state);
-  setStatus(loginStatus, message, message ? "success" : "");
+  setStatus(loginStatus, message, message ? state : "");
 }
 
 function activateTab(name, { load = true } = {}) {
@@ -152,8 +157,7 @@ async function loadMessages({ reset = false } = {}) {
     loadMore.hidden = !nextCursor;
     setStatus(queueStatus, list.children.length ? `共显示 ${list.children.length} 条留言` : "当前筛选下没有留言。", "success");
   } catch (error) {
-    handleAdminError(error, queueStatus);
-    loadMore.hidden = true;
+    if (!handleAdminError(error, queueStatus)) loadMore.hidden = true;
   } finally {
     loading = false;
     loadMore.disabled = false;
@@ -260,8 +264,7 @@ async function loadLogs(state, { reset = false } = {}) {
     state.loadMore.hidden = !state.cursor;
     setStatus(state.status, state.list.children.length ? `共显示 ${state.list.children.length} 条日志` : "目前没有日志。", "success");
   } catch (error) {
-    handleAdminError(error, state.status);
-    if (!(error instanceof AdminRequestError && error.status === 401)) {
+    if (!handleAdminError(error, state.status)) {
       state.loadMore.textContent = "重试";
       state.loadMore.hidden = false;
     }
@@ -291,8 +294,7 @@ async function loadWebsitePage({ reset = false, cursor = "" } = {}) {
     state.loaded = true;
     renderWebsitePage(page);
   } catch (error) {
-    handleAdminError(error, state.status);
-    if (!(error instanceof AdminRequestError && error.status === 401)) websiteDateNav.hidden = false;
+    if (!handleAdminError(error, state.status)) websiteDateNav.hidden = false;
   } finally {
     state.loading = false;
     setWebsiteNavigationBusy(false);
@@ -461,11 +463,14 @@ function setCardBusy(article, busy) {
 }
 
 function handleAdminError(error, target) {
-  if (error instanceof AdminRequestError && error.status === 401) {
+  if (error?.code === "SESSION_CHANGED") return true;
+  if (error instanceof AdminRequestError && (error.status === 401 || error.status === 403)) {
     auth.clearSession();
-    return showLogin(error.message);
+    showLogin(error.status === 403 ? "当前账号没有管理权限，请使用管理员账号重新登录。" : "登录已过期，请重新登录。", "error");
+    return true;
   }
   setStatus(target, error?.message || "操作失败，请稍后重试。", "error");
+  return false;
 }
 
 function setStatus(element, message, state) {

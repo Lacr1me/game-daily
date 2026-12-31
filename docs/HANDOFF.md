@@ -1,18 +1,16 @@
 # Springhues 网站交接手册
 
-写给接手的 AI 或人。目标：不问原作者，也能独立完成「改作品、发软件新版本、改样式、提交上线、排查问题」。
-写于 2026-10-17，对应提交 `2e8d6b8` 之后的状态。下面凡是写了命令的地方，都是在这台 Windows 机器的 PowerShell 里实测过的。
+本文说明如何维护作品、发布软件、预览网站和排查部署问题。初版写于 2026-10-17，对应提交 `2e8d6b8` 之后的状态。文中的历史发布记录仅适用于当次版本。
 
-> 阅读顺序：本文 → `AGENTS.md`（项目硬约束，日报生产相关内容以它和 `docs/daily-runbook.md` 为准）→ 要改样式再读 `docs/shard-style.md`。
-> 冲突时的优先级：用户当次要求 > `AGENTS.md` > 本文 > 其它旧文档。`README.md`、`.agents/` 草稿、历史 HTML/PNG 只用于追溯。
+先读 [AGENTS.md](../AGENTS.md)。日报运行与验证以[运行手册](daily-runbook.md)为准，视觉改动另读 [SHARD 规范](shard-style.md)。作品、下载和工作区状态请从当前清单、脚本和 Git 记录核对。
 
 ---
 
 ## 1. 一分钟总览
 
-- 这是 **springhues.com**：作者 Lacr1me 的个人作品站，展示软件、网页、游戏资源，以及一个每天 11:00 自动更新的「每日简报」（游戏日报 + 民生日报）。
-- 技术：**纯静态**（HTML、CSS、原生 JavaScript ES 模块、JSON、图片）。**不使用前端框架，不使用 npm / package.json**。Node.js 脚本只用来测试、构建、发布。
-- 部署：推送到 GitHub `main` → GitHub Actions（`.github/workflows/pages.yml`）跑测试 → `scripts/build-site.mjs` 生成 `dist/` → 发布到 GitHub Pages。**推送 main 就是上线**。
+- **springhues.com** 是 Lacr1me 的个人作品站，展示软件工具、游戏资源、网页设计和每日简报。两个日报频道分别在北京时间 11:00 后发布通过核验的期次。
+- 主站使用 HTML、CSS、原生 JavaScript ES 模块和 JSON，无需安装 npm 依赖。留言与管理功能使用 Supabase。
+- 推送到 `main` 会触发 [Pages 工作流](../.github/workflows/pages.yml)。测试、构建、部署和线上核验分别确认。
 - 风格：SHARD（碎片）。克莱因蓝为主、冷白为辅、勃艮第红只当「刃」，所有容器是切角多边形，不用圆角矩形。详见 `docs/shard-style.md`。
 - 作者在中国，**用户主要在国内**。这影响下载分发（见第 10 节）。
 - 作者的额度有限，已经把后续维护交给你。能用最少的步骤把事做对，比做得花哨更重要。
@@ -24,24 +22,29 @@
 | 网站源码仓库 | https://github.com/Lacr1me/game-daily （默认分支 `main`） | 本仓库；Pages 发布源；日报自动化也会往这里推送 |
 | 软件发布仓库 | https://github.com/Lacr1me/springhues-releases | 「软件工具」分类的安装包，只用 GitHub Releases |
 | 游戏资源发布仓库 | https://github.com/Lacr1me/springhues-games | 「游戏资源」分类（Mod、整合包、小游戏），只用 Releases |
-| 网页设计仓库 | https://github.com/Lacr1me/springhues-web | 「网页设计」分类，目前为空，只有 README |
+| 站内网页作品 | [works/](../works/) | 作品与站点一起构建，入口由 [site/works.json](../site/works.json) 登记 |
 | 线上站点 | https://springhues.com/ | 首页、`game/`、`minsheng/`、`messages/`、`privacy/` |
 
-- 本机 `gh`（GitHub CLI）已登录账号 `Lacr1me`，令牌权限含 `repo`、`workflow`。**不要把令牌、`.env`、密钥提交进任何仓库，也不要在回复里回显。**
+- 需要操作 GitHub 时先确认当前账号和目标仓库。不要把令牌、`.env`、密钥提交进仓库或在回复里回显。
 - 本机仓库根目录：`f:\Codex-App\日报设计`。
 
-### 当前已上线的作品（`site/works.json`）
+### 作品与版本
 
-| slug | 分类 | 载体 | 版本 | 下载位置 |
-|---|---|---|---|---|
-| `simple-download-windows` | 软件工具 | window | 0.2.1 | springhues-releases，tag `simple-download-windows-v0.2.1-20261018T152358Z-ede0cc5e` |
-| `simple-download-android` | 软件工具 | phone | 2.3.4 | springhues-releases，tag `simple-download-android-v2.3.4` |
-| `n1ten` | 游戏资源 | shard（通用） | 1.5.2 | springhues-games，tag `n1ten-v1.5.2` |
-| `daily-game` / `daily-minsheng` | 每日简报 | page | — | 站内 `game/`、`minsheng/` |
+用下面的 PowerShell 命令查看当前工作区的作品、分类、版本与入口。这里读取的是本地配置，线上结果见第 6 节。
 
-软件源码与安装包在作者本机（不在任何仓库里）：
-- 简单下载：`F:\Codex-App\简单下载\`；Windows 安装包 `F:\Codex-App\简单下载\desktop\artifacts\installer\简单下载.exe`；Android 安装包 `F:\Codex-App\简单下载\artifacts\简单下载-2.3.4.apk`；界面截图 `F:\Codex-App\简单下载\output\software-info-20261017\`。
-- N1ten 模组：`F:\Codex-App\MC mods\releases\n1ten\1.5.2\N1ten-1.5.2.jar`。
+```powershell
+$catalog = Get-Content -Raw -LiteralPath site/works.json | ConvertFrom-Json
+$catalog.works | Select-Object slug, category, version, @{Name='links'; Expression={ $_.links.href -join ' ' }}
+```
+
+| 分类 | 维护位置 |
+|---|---|
+| 软件工具 | 简单下载 [Windows](../updates/simple-download-windows/latest.json) 与 [Android](../updates/simple-download-android/latest.json) 的版本和 Release 地址应与作品清单一致。两个平台共用 `works/simple-download/` 原理页 |
+| 游戏资源 | N1ten 等模组的下载地址指向 `springhues-games` 的指定 Release |
+| 网页设计 | `works/` 含 AI 桌面入门、互动解剖室和场景作品等。独立作品的生成方式见第 3 节 |
+| 每日简报 | `daily-game` 和 `daily-minsheng` 指向 `game/` 和 `minsheng/`，各自读取归档索引 |
+
+简单下载的产品工程位于 `F:\Codex-App\简单下载\`，N1ten 的历史产物位于 `F:\Codex-App\MC mods\releases\n1ten\`。发布前核对用户指定的包和版本。
 
 ---
 
@@ -50,20 +53,24 @@
 ```
 index.html               首页结构 + 内联首帧脚本（主题 / 开场 / 站内到达）
 site/
-  works.json             作品与分类清单（改作品只改这里）
+  works.json             作品与分类清单，含详情、版本与链接
   boot.js                子页面外壳的门控入口（决定是否启用线上外壳）
   css/                   tokens.css（色板）、shard-theme.css（跨页面共享样式）、各区块样式、pages-*.css（子页面）
   js/
-    main.js              首页入口（唯一带 ?v= 版本戳的脚本）
+    main.js              首页启动、路由和模块加载
     core/                有状态的单例模块：tier、ticker、scroll、wipe、focus、store、tween、flip、url、category……
-    data/                works.js（清单校验）、archive.js（读日报索引）
+    data/                works.js（清单校验）、archive.js（读日报索引）、editions.js（按北京时间 11:00 筛选期次）
     hero/                首屏 WebGL 与降级
     loader/              开场动画
     wall/                作品墙、筛选、详情、视差、倾斜
-    carriers/            载体（phone / window / page / shard）
+    carriers/            载体（phone / window / page / shard / browser）
     ui/                  导航、菜单、命令面板、光标、主题、彩蛋
     shell/               子页面外壳（页首 / 菜单 / 页脚 / 主题切换）
-vendor/lenis/            唯一的第三方库：Lenis（MIT），本地托管
+    scene/               切片小店。main.js 处理交互，three-scene.js 绘制街景，stats.js 读取公开计数、作品与日报索引
+vendor/                  本地托管的 Lenis 与 Three.js
+works/                   站内作品源码与生成的入口页
+updates/                 Windows 与 Android 更新清单
+offline-homepage-editor/ 本地排版工具（若有，不进入站点构建）
 assets/hero/web/         首屏主视觉的网页尺寸衍生图（jpg / webp）
 assets/fonts/            Anton 字体（OFL）
 game/  minsheng/         日报频道页（线上页同时是导出 PNG 的渲染源，见第 9 节）
@@ -72,12 +79,13 @@ admin/                   后台（无公开入口，不要加链接，不要改�
 data/                    日报正文与索引（由发布脚本维护，不要手改）
 downloads/               公开 PNG（日报导出图）
 scripts/                 测试 / 构建 / 校验 / 发布脚本
+  lib/                   共享时间、原子写入、浏览器运行时、更新清单校验与日报状态模块
 docs/                    本文、shard-style.md、personal-site.md、daily-runbook.md ……
 design-records/          本次改版的三份总结报告（历史记录，不部署）
 dist/                    构建产物，被 git 忽略，禁止手改
 ```
 
-不要碰的东西：`data/`、`downloads/`、`artifacts/`、`config/`、`supabase/`、`.github/workflows/`、`admin/`、日报生产脚本、`styles.css`、`brand.css`、`site-shell.js`、两个 `app.js`、`minsheng/*.css`、两个频道 HTML（理由见第 9 节）。
+仅调整作品展示时，保持日报数据、发布脚本、后台和部署配置原样。涉及日报导出时先看第 9 节。
 
 ---
 
@@ -85,8 +93,8 @@ dist/                    构建产物，被 git 忽略，禁止手改
 
 | 想做的事 | 做法 |
 |---|---|
-| 新增 / 修改一个作品 | 改 `site/works.json` 的 `works`，见第 4 节；跑第 6 节的测试 |
-| 发布软件新版本 | 第 5 节：传 Release → 改 `works.json` 里的版本、日期、链接 |
+| 新增 / 修改一个作品 | 在 `site/works.json` 的 `works` 中登记，站内作品同时检查 `works/` 中的入口和资源 |
+| 发布软件新版本 | 按第 5 节上传 Release，更新作品链接和对应客户端的更新清单 |
 | 新增一个分类 | 在 `categories` 里加一项（`id` 用小写字母加连字符，设 `carrier` / `accent` / `parallax` / `order`）；筛选标签始终显示，没有作品时计数为 `00` 并显示空栏位提示 |
 | 给卡片配图 | 目前**故意没有放图**（作者要等做出风格化的图再放）。接入方法见第 4 节末尾 |
 | 做新的卡片外形（载体） | 在 `site/js/carriers/` 新增模块，在 `carriers/index.js` 注册，作品用 `"carrier": "名字"`；参考 `phone.js` / `shard.js`。详见 `docs/shard-style.md` 第 10 节 |
@@ -95,6 +103,8 @@ dist/                    构建产物，被 git 忽略，禁止手改
 | 加国内镜像下载链接 | 在作品 `links` 里加一条，见第 10 节 |
 | 提交并上线 | 第 6 节 |
 | 排查「线上不对」 | 第 6 节「验证线上」与第 12 节「常见坑」 |
+
+**站内作品的构建方式**取决于对应目录是否含 `build.mjs`。例如修改 Agent 解剖室后，按[作品说明](../works/agent-anatomy/README.md)运行 `node works/agent-anatomy/build.mjs` 生成 `index.html`。主站的 `copyWorks` 只复制这类目录中已有的 `index.html`、`prompt.txt` 和 `THIRD-PARTY-NOTICES.txt`，不会代跑作品构建。无构建脚本的目录按过滤规则复制页面和资源。详见 [build-site.mjs](../scripts/build-site.mjs) 与 [verify-build.mjs](../scripts/verify-build.mjs)。
 
 ---
 
@@ -134,7 +144,7 @@ dist/                    构建产物，被 git 忽略，禁止手改
 
 接入真实配图的步骤（作者以后有了风格化图再做）：
 1. 图片放进 `assets/works/`，文件名只用 ASCII（`[A-Za-z0-9._/-]`），单张 <1MB。
-2. 在 `scripts/build-site.mjs` 里把 `"assets/works"` 加回复制白名单（该行是 `for (const dir of ["site", "vendor", "assets/hero/web", "assets/fonts"])`）。**目录必须存在，否则构建会报错**。
+2. 在 `scripts/build-site.mjs` 的资源复制列表里加入 `"assets/works"`，并确认该目录存在。
 3. 作品里写 `"cover": {"kind":"image","src":"assets/works/xxx.png","alt":"…(≤80字)","width":整数,"height":整数}`，`shots` 里可加 `{"label":…,"ratio":"16/9","src":…}`。
 4. phone / window 载体已支持显示 `cover` 图（`site/css/carriers.css` 末尾的 `has-shot` 规则）；其它载体暂不显示封面图，需要时自己加。
 5. 跑测试；`scripts/test-home.mjs` 会检查图片文件是否真实存在、是否位于 `assets/works/`。
@@ -143,24 +153,24 @@ dist/                    构建产物，被 git 忽略，禁止手改
 
 ## 5. 发布软件（Release 流程，已实测）
 
-原则：**安装包永远不进网站仓库**（仓库已接近体积上限，见第 12 节）；一律走各分类仓库的 GitHub Releases。
+安装包原件放在对应仓库的 GitHub Releases，不提交到网站源码仓库。Android 官网副本由站点构建生成，详见第 10 节。
 
 约定：
-- tag：`<应用>-<平台>-v<版本>`（如 `simple-download-windows-v0.2.0`），模组 / 游戏类 `<名>-v<版本>`（如 `n1ten-v1.5.2`）。
+- Windows tag 使用 `simple-download-windows-v<版本>-<releaseId>`，Android 使用 `simple-download-android-v<版本>`，模组使用 `<名>-v<版本>`。
 - 附件文件名**只能用 ASCII**（GitHub 会破坏中文文件名）：`<App>-<版本>-<平台>.<扩展名>`，例如 `SimpleDownload-0.2.0-Windows-Setup.exe`、`SimpleDownload-2.3.4-Android.apk`、`N1ten-1.5.2-Forge-1.20.1.jar`。
 - 每个安装包旁边附一个同名 `.sha256` 文件，内容 `<小写哈希>  <文件名>`。
-- 分类 → 仓库：软件工具 → `springhues-releases`；游戏资源 → `springhues-games`；网页设计 → `springhues-web`。
+- 软件工具发布至 `springhues-releases`，游戏资源发布至 `springhues-games`。站内网页作品直接按第 3 节维护。
 - 下载直链：`https://github.com/Lacr1me/<仓库>/releases/download/<tag>/<附件文件名>`；发布页：`.../releases/tag/<tag>`。**用带 tag 的直链**，不要用 `latest`（一个仓库里有多个软件，`latest` 只指最近一个 Release）。
 
 命令模板（PowerShell，替换尖括号内容）：
 
 ```powershell
 $repo  = 'Lacr1me/springhues-releases'          # 或 springhues-games
-$tag   = 'simple-download-windows-v0.3.0'
+$tag   = 'simple-download-windows-v0.3.0-<实际 releaseId>'
 $asset = 'SimpleDownload-0.3.0-Windows-Setup.exe'
 $src   = 'F:\Codex-App\简单下载\desktop\artifacts\installer\简单下载.exe'
 
-$stage = Join-Path $env:TEMP 'rel'; New-Item -ItemType Directory -Force $stage | Out-Null
+$stage = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("springhues-release-" + [guid]::NewGuid()))).FullName
 Copy-Item -LiteralPath $src "$stage\$asset" -Force
 $h = (Get-FileHash "$stage\$asset" -Algorithm SHA256).Hash.ToLower()
 Set-Content "$stage\$asset.sha256" "$h  $asset" -Encoding ASCII
@@ -171,10 +181,10 @@ gh release create $tag "$stage\$asset" "$stage\$asset.sha256" --repo $repo --tit
 # 核对：GitHub 算出的 digest 必须等于本地 $h
 gh release view $tag --repo $repo --json isDraft,assets
 Invoke-WebRequest -Uri "https://github.com/$repo/releases/download/$tag/$asset" -Method Head -UseBasicParsing | Select-Object StatusCode
-Remove-Item -Recurse -Force $stage
+# 完成核验后只清理本次创建的临时目录，保留用于回退的原件。
 ```
 
-然后改 `site/works.json` 对应作品：`version`、`updatedAt`、`links` 的 href 与 label（label ≤24 字，写上大小，如「下载安装包（262 MB）」），保留一条「发布页与校验值」。再按第 6 节提交上线。
+然后同步 `site/works.json` 中的 `version`、`updatedAt`、下载和发布页链接。简单下载还需更新对应的 `updates/<slug>/latest.json`，Android 与 Windows 分别见第 10、11 节。
 
 注意：
 - 262 MB 的 exe 上传约半分钟；超过 2 GB 的单文件 GitHub 不接受。
@@ -187,38 +197,37 @@ Remove-Item -Recurse -Force $stage
 
 **日报自动化也会往 `main` 推送**（提交信息形如 `Publish verified game 55 and minsheng 57 for …`），所以每次提交前后都要对齐远端。
 
-主目录里目前有**与网站改版无关的未提交改动**，绝对不要 `git add .` / `git add -A`：
-- 已修改：`minsheng/mobile-fix.css`、`scripts/collect-steam-discovery.mjs`、`scripts/test-collect-steam-discovery.mjs`
-- 未跟踪：`game-brief-assets/` 下大量新图、`offline-homepage-editor/`、`output/`、`docs/session-handoff-2026-08-25.md`、`.codex/`、`.playwright-cli/`、`.graphflow-cache/`、`scripts/local-maintenance.ps1`、`scripts/perf-check.ps1`、`scripts/test-offline-homepage-editor.mjs` 等
+每次以 `git status --short` 和 `git diff --cached --stat` 为准，保护未提交修改与未跟踪文件。仅暂存本次已授权文件，避免 `git add .` 与 `git add -A`。
 
 ### 步骤
 
 ```powershell
-cd f:\Codex-App\日报设计
+Set-Location -LiteralPath 'F:\Codex-App\日报设计'
 git status --short                       # 先看清楚，只挑自己改的文件
 git fetch origin
 git log --oneline HEAD..origin/main      # 远端有新提交（日报发布）就要先对齐
 ```
 
-1. 测试（和 CI 一致的那一组，**必须全过**）：
+1. 本地按[验证映射](daily-runbook.md#验证映射)选择相关检查。以下是 Pages 工作流在构建前执行的命令，完整复现请使用隔离工作树。
    ```powershell
-   node scripts/test-daily-operations.mjs
-   node scripts/test-site.mjs          # 含首页单测 scripts/test-home.mjs 与 test-portal-data
-   node scripts/test-messages.mjs
-   node scripts/test-admin-logs.mjs
-   node scripts/check-shard-style.mjs  # 样式合规（不在 CI 里，但改了样式 / 页面必跑）
+   node scripts/build-embedded.mjs
+   node scripts/test-all.mjs           # 聚合 Node 测试，含首页、日报、留言、后台和更新清单校验
+   # 以下是额外的全范围样式检查，按改动范围选择
+   node scripts/check-shard-style.mjs
    ```
-   改了日报页或其外壳之后，另跑 `node scripts/check-export-parity.mjs --channel=both`（用真实导出器对比 HTML / PNG，只写系统临时目录）。
+   局部样式按实际改动的 HTML/CSS 路径检查。导出依赖改动按[日报页特别约束](shard-style.md#11-日报页特别约束摘要)选择频道和比对方法。
 2. 构建与校验（`build-site.mjs` 会先清空并重建 `dist/`）：
    ```powershell
    node scripts/build-site.mjs
    node scripts/verify-build.mjs
    ```
-   `dist/` 被 git 忽略、可再生成，但**日报制作进行中不要运行**。出于谨慎，上一轮是在另一个 worktree 里跑的（`git worktree add`），需要时可以照做。
+   `build-site.mjs` 递归清空并重建其根目录下的 `dist/`。遇已有产物或日报制作中的共享工作树，在包含当前待验改动的新鲜隔离工作树构建，再在同一处运行 verify-build。
+   产物校验会按 `THIRD-PARTY-NOTICES.txt` 核对 Lenis 和 Three.js 的实际 SHA-256。旧工作树若保留 CRLF，用 `git ls-files --eol vendor` 核对换行，并从当前提交新建隔离工作树重建。更新依赖时同时核对版本、许可和文件校验值。
 3. 只暂存自己的文件并提交（提交信息用英文祈使句，和历史一致）：
    ```powershell
    git add site/works.json index.html          # 示例：写具体文件名
    git diff --cached --stat                    # 复核
+   git diff --cached --check
    git commit -m "Add <what> to works"
    ```
 4. 对齐远端（如有新提交）：
@@ -226,12 +235,10 @@ git log --oneline HEAD..origin/main      # 远端有新提交（日报发布）�
    git rebase --autostash origin/main          # 工作区有无关未提交改动时用 --autostash
    ```
    有冲突就停下，不要强推，不要丢弃别人的改动。
-5. 推送（**这一步就是上线**；只有用户明确同意才推送，直接推 `main` 也要用户明确说了才行）：
+5. 网站改动仅在用户明确授权后推送 `main`。推送会触发部署，后续按第 6、7 步核验。
    ```powershell
    git push origin main
-   # 如果报 "Failed to connect to github.com:443" 或 "Connection was reset"：见第 15 节“git 连不上 GitHub”，
-   # 作者电脑开着本地代理 127.0.0.1:7897，git 默认不走它，临时指定即可（不改任何 git 配置）：
-   git -c http.proxy=http://127.0.0.1:7897 push origin main
+   # 若连接失败，按第 15 节核对网络与当前代理。
    ```
 6. 看部署结果：
    ```powershell
@@ -256,23 +263,23 @@ git push origin main
 
 ### 流水线细节
 
-- `pages.yml`：checkout → Node 22 → `build-embedded.mjs` → 四个测试脚本 → `build-site.mjs` → `verify-build.mjs` → 部署 Pages → 同步网站变更日志（`continue-on-error`，需要仓库密钥 `ADMIN_LOG_SYNC_SECRET`）。
+- `pages.yml` 依次执行 checkout、配置 Node 22、`build-embedded.mjs`、`test-all.mjs`、`build-site.mjs`、`verify-build.mjs`、部署 Pages 和同步网站变更日志。同步日志需要仓库密钥 `ADMIN_LOG_SYNC_SECRET`，该步骤设置了 `continue-on-error`。
 - 任一测试失败，**不会部署**，线上保持上一版。
-- 构建是**白名单复制**：新增的目录 / 文件如果不在 `scripts/build-site.mjs` 的列表里，就不会出现在线上。`verify-build.mjs` 里也有对应断言，两处要一起改。
-- 测试里有几条「护栏」，改动时会撞到，是刻意的：`test-home.mjs` 禁止在 `site/ scripts/ vendor/ docs/ index.html AGENTS.md privacy/ game/ minsheng/ messages/` 里出现已移除的第三方动画库的名字（所以写文档时别提它的名字）；`works.json` 里的站内链接只允许两个日报入口，其余必须 `https://`；5MB 的首屏原图不能进 `dist/`。
+- 构建按 [build-site.mjs](../scripts/build-site.mjs) 指定的文件、目录和作品过滤规则复制。新增站点资源时同时核对 [verify-build.mjs](../scripts/verify-build.mjs)。
+- 站内链接支持两个日报入口及 `works/` 等相对路径，外链使用 HTTPS，详见第 4 节。首屏原图不进入 `dist/`。
 
 ### 缓存版本戳
 
-- `index.html` 里样式和入口脚本带 `?v=20261018-shard-v4`，子页面和 `scripts/check-shard-style.mjs` 里的 `SHARD_VERSION` 是同一个值，**四处必须一致**（`test-site` / `check-shard-style` 会查）。
-- 想让老访客立刻拿到新样式，就统一递增这个值（`index.html`、4 个子页面、`SHARD_VERSION`）。不递增的话，GitHub Pages 的 10 分钟缓存过后自然更新，通常够用。
-- `site/js/` 下除 `main.js` 外的模块在源码里没有版本戳，**导出签名只增不改**；`build-site.mjs` 会在构建产物里给所有相对 `import` 自动追加 `?v=<提交 SHA>`，所以每次部署都会让浏览器重新下载模块，不需要手改导入。
-- `works.json` 属于数据文件，仍受 GitHub Pages 的 10 分钟缓存约束；改了作品后老访客最多等 10 分钟。
+- 首页和共享外壳资源的版本戳与 `scripts/check-shard-style.mjs` 的 `SHARD_VERSION` 配套，更新时核对子页面引用与测试。
+- `build-site.mjs` 在产物的 `site/` 目录中，为匹配的相对 JS 模块导入追加版本戳。来源为提交 SHA 的前 8 位，本地未设置 `GITHUB_SHA` 时使用时间戳。动态拼接的路径需单独核对。
+- `works.json` 是数据文件。排查缓存时同时检查线上清单、目标提交和浏览器实际请求。
 
 ### 公开前端镜像
 
 - 仓库：https://github.com/Lacr1me/springhues-site ，分支 `site`。MIT 只覆盖前端代码，内容与作品保留权利（见仓库里的 `NOTICE.md`）。
-- 同步：`node scripts/sync-public-mirror.mjs`。首次会自动 clone 到 `.mirror/springhues-site`；需要代理时用 `SYNC_PROXY=http://127.0.0.1:7897`。
-- 只同步前端、内容与构建脚本。后台 `admin/`、`supabase/`、自动化与日报脚本、内部文档、`config/daily-execution-policy.json` 都不会进入镜像。
+- `node scripts/sync-public-mirror.mjs` 默认预览当前 `HEAD` 的公开文件清单，等同于显式传入 `--dry-run`。预览不联网、不访问本地镜像，也不包括未提交的改动。
+- 获得同步授权后使用 `node scripts/sync-public-mirror.mjs --push`。脚本在临时克隆中准备同一清单，核对暂存文件后向 `site` 分支推送。可用 `--mirror <路径>` 指定已有的本地镜像作为 Git 对象缓存，默认路径为 `.mirror/springhues-site`。不会更新或清空本地镜像。
+- 只同步前端、内容与构建所需脚本。后台 `admin/`、`supabase/`、`offline-homepage-editor/`、自动化与日报生产脚本、内部文档、`config/daily-execution-policy.json` 都不会进入镜像。
 - 线上部署仍由本仓库负责，镜像仓库不参与部署。
 
 ---
@@ -280,14 +287,15 @@ git push origin main
 ## 7. 本地预览与验证
 
 ```powershell
-cd f:\Codex-App\日报设计
-$env:PORT = 4173; node scripts/serve.mjs      # 打开 http://127.0.0.1:4173 ；实时读文件，改完刷新即可
+Set-Location -LiteralPath 'F:\Codex-App\日报设计'
+node scripts/serve.mjs      # 默认 http://127.0.0.1:4173/，直接读取当前目录
 ```
 
 - 看首页：开场动画同一会话只播一次；想每次跳过，在控制台执行 `sessionStorage.setItem('springhues.home.introSeen','1')`。
 - 深链：`/#cat=software`、`/#work=simple-download-windows`、`/#works`、`/#about`。
-- 浏览器自动化：脚本里用 `scripts/collect-steam-discovery.mjs` 导出的 `loadPlaywright()`，启动 Edge（`channel: 'msedge'`），WebGL 用 `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`。参考 `scripts/verify-home-redesign.mjs`。
-- **注意**：`scripts/verify-home-redesign.mjs` 里还写着旧占位作品的 slug（如 `android-sample-note`、`windows-sample-capture`），换成真实作品后其中几项会失败，需要先把这些 slug 改成现有作品。它不在 CI 里，但改动首页后最好修好再跑（`--section=all`）。
+- 浏览器自动化：脚本里用 `scripts/lib/browser-runtime.mjs` 导出的 `loadPlaywright()`，启动 Edge（`channel: 'msedge'`），WebGL 用 `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`。参考 `scripts/verify-home-redesign.mjs`。
+- `scripts/verify-home-redesign.mjs` 从 `site/works.json` 读取作品、分类数量和载体。按实际改动选择 `--section=wall`、`--section=detail` 等分区，可用 `--out=<目录>` 指定截图位置。
+- 如工作区有 `offline-homepage-editor/`，直接打开其中的 `index.html`。这是双频道门户的排版样稿，卡片使用示例期次。布局可保存在浏览器或导出 JSON，不会写回正式首页。可用 `node scripts/test-offline-homepage-editor.mjs --browser` 验证离线保存和导入。
 - 动效只能在静态帧和逐帧采样层面验证，「丝滑」要真机人眼看。
 
 ---
@@ -305,18 +313,23 @@ $env:PORT = 4173; node scripts/serve.mjs      # 打开 http://127.0.0.1:4173 ；
 
 ## 9. 日报系统：不可破坏的约束（摘要，完整见 `AGENTS.md`）
 
-- 每天 11:00（Asia/Shanghai）由自动化制作并发布两个频道；11:00 前禁止发布。**任何网站改动都不要初始化日报运行、不要获取租约、不要手改 `data/`、`downloads/`、`artifacts/`**。
-- 日报 HTML / PNG 同源：导出器用本地服务打开 `game/?date=…`、`minsheng/?date=…` 并截图。所以线上日报页的样式一改，导出图就可能变。当前做法是：被导出消费的文件（`styles.css`、`brand.css`、`site-shell.js`、两个 `app.js`、`minsheng/*.css`、两个频道 HTML 的结构）一律不改，线上外壳只通过 `site/boot.js` 的门控额外叠加。
-- 改了日报页或其外壳后，必须运行 `node scripts/check-export-parity.mjs --channel=both`，要求 HTML 快照和 PNG 字节完全一致。
+- 日报制作与发布按[运行手册](daily-runbook.md)推进。北京时间 11:00 前禁止发布。日常网站维护不要初始化日报运行、获取生产租约或手改归档。
+- 日报 HTML 与 PNG 同源。导出器打开本地频道页 `game/?date=…`、`minsheng/?date=…` 并截图，`site/boot.js` 控制的 SHARD 外壳在导出时也会启用。调整两页脚本、结构和样式时需考虑导出的影响。
+- 导出一致性见 [SHARD 风格规范第 11 节](shard-style.md#11-日报页特别约束摘要)。公开产物发布仍须核验对应渲染原件哈希。
 - 保留 `?date=YYYY-MM-DD`（无效或未到发布时刻的日期回退到最新已发布期）、下载按钮指向当期 PNG、外链 `rel="noopener noreferrer"`、民生页桌面逐行对齐与移动端高度重置规则。
 - 首页的日报卡读 `data/index.json` 与 `data/minsheng/index.json`，只显示已到发布时刻的最新期；`#gameLink` / `#civicLink` 必须留在 DOM 里（线上健康采集会读它们的 `href`）。
+- 两个阅读页共用 [跨期检查](../site/js/data/daily-refresh.js)。按初次打开的期次是否为最新决定跟进更新。首页的最新链接本身就带日期。历史期和冻结时间的导出页保持选定日期。可运行 `node scripts/verify-home-redesign.mjs --section=pages --grep=日报跨期 --out=output/playwright/daily-refresh` 模拟延迟发布。
 - 留言：公开页只展示审核通过的留言，纯文本渲染，配置未完成时安全禁用表单；`message-config.js` 只放公开地址和公开密钥。`admin/` 不得出现在任何公开导航里。
 
 ---
 
-## 10. 国内用户下载（镜像）
+## 10. Android 官网下载与其他镜像
 
-现状：下载走 GitHub Releases。国内访问有时慢或不稳，262 MB 的 Windows 安装包最明显。**网站这一侧已经支持多下载源**：作品的 `links` 最多 6 条，直接加一条即可，不用改代码：
+Android 客户端从 [latest.json](../updates/simple-download-android/latest.json) 读取固定的 GitHub Release 下载地址。官网作品卡目前使用 `https://springhues.com/downloads/software/简单下载-<版本>.apk`，文件名在链接中按 URL 编码。两条路径对应同一份安装包。
+
+- 同步 Android 作品的版本、下载链接与发布页。运行 `node scripts/test-android-updates.mjs` 检查清单契约。
+- 当作品使用官网地址时，主站构建调用 [android-download.mjs](../scripts/android-download.mjs)，从清单指定的 Release 取包，核对大小和 SHA-256 后放入 `dist/downloads/software/`。`verify-build.mjs` 复核该副本。构建需要能访问对应 Release。
+- Windows 作品使用 GitHub Release 的安装包与 ZIP 链接。若有已核验的其他下载源，可在作品的 `links` 中追加链接（最多 6 条）。
 
 ```json
 { "kind": "download", "label": "国内镜像下载", "href": "https://你的镜像地址/文件" }
@@ -335,18 +348,20 @@ $env:PORT = 4173; node scripts/serve.mjs      # 打开 http://127.0.0.1:4173 ；
 
 ---
 
-## 11. 简单下载 Windows 网站更新清单（0.2.1 接入）
+## 11. 简单下载 Windows 网站更新清单
 
-2026-10-18 用户明确授权正式发布最新 Windows 0.2.1 安装包、更新清单与网站下载入口，覆盖此前“仅交付本地安装包”的范围。当前分发标识为 `20261018T152358Z-ede0cc5e`，MCP 组件随包；Android 发布流程不变。提交与附件上传不替代部署后的线上核对。
+当前版本与分发标识见 [Windows 清单](../updates/simple-download-windows/latest.json)。以下 0.2.1 和 0.2.11 记录说明兼容性来源。
+
+2026-10-18 用户授权首次发布 Windows 0.2.1 安装包、更新清单与网站入口（含 MCP 组件），分发标识为 `20261018T152358Z-ede0cc5e`。提交与附件上传仍需分别核对部署和线上下载。
 
 2026-10-20 的 Windows **0.2.11** 发布沿用本节流程，新增下述已实测兼容映射；上段及下方 0.2.1 值保留为初次接入记录。GitHub 将本次中文安装包资产名规范化为 `-0.2.11.exe`，随后通过 API PATCH 中文 `name` 仍无法保留，中文 `label` 可以保留。因此本次本地安装包、ZIP 及 ZIP 内安装程序仍为 `简单下载-0.2.11` 对应后缀；远程安装资产使用 `SimpleDownload-0.2.11-Windows-Setup.exe`，ZIP 使用 `SimpleDownload-0.2.11.zip`，配中文 label。网站 `releaseAssets` 显式记录实际远程 `fileName`、中文 `displayName`、固定 URL、大小及摘要，下载按钮显示中文名称并链接真实 ASCII 地址，不能构造不存在的中文 URL。
 
-已发布 0.2.1 客户端拒绝带版本中文 `fileName` 或新增清单字段，故正式 `latest.json` 仍保留原 15 字段与 `fileName=简单下载.exe`，指向同一 tag 的 `SimpleDownload-0.2.11-Windows-Setup.exe`。网站 `installer` 与 `legacyInstaller` 共用该安装资产，无需重复上传相同文件。生成清单使用产品脚本的 `-LegacyClientCompatibility`；网站测试要求两个角色的 URL、fileName、displayName、size、sha256 完全一致且同 releaseId，资产核验按实际远程文件去重，ZIP 单独核验。最终仍需真实旧／新客户端与匿名下载验证；文件映射通过不替代发布或部署成功。
+已发布 0.2.1 客户端拒绝带版本中文 `fileName` 或新增清单字段，故正式 `latest.json` 仍保留原 15 字段与 `fileName=简单下载.exe`，指向对应 tag 的 `SimpleDownload-<version>-Windows-Setup.exe`。网站 `installer` 与 `legacyInstaller` 共用该安装资产，无需重复上传相同文件。生成清单使用产品脚本的 `-LegacyClientCompatibility`；网站测试要求两个角色的 URL、fileName、displayName、size、sha256 完全一致且同 releaseId，资产核验按实际远程文件去重，ZIP 单独核验。最终仍需真实旧／新客户端与匿名下载验证；文件映射通过不替代发布或部署成功。
 
 本次实际 releaseId 为 `20261020T083459Z-4689b1da`，GitHub Release `418168496` 于 `2026-10-20T09:09:14Z` 公开；固定 tag 为 `simple-download-windows-v0.2.11-20261020T083459Z-4689b1da`。安装资产 `658746018` 为 201574269 字节，ZIP 资产 `658799148` 为 195397509 字节，两个资产 label 均为对应中文版本名，附有 `SHA256SUMS.txt`。这些 API 事实不替代匿名完整下载、网站部署或本机安装验收。
 
 - 固定入口：`https://springhues.com/updates/simple-download-windows/latest.json`。只发布已验证的真实安装包清单，不放占位清单；客户端在缺少清单时显示“更新服务尚未上线”。
-- 清单 schemaVersion=1，appId=`simple-download-windows`，channel=`stable`，platform=`windows`，architecture=`x64`。软件 version 由用户指定，目前为 `0.2.1`。
+- 清单 schemaVersion=1，appId=`simple-download-windows`，channel=`stable`，platform=`windows`，architecture=`x64`。`version` 与本次实际安装包和 `site/works.json` 保持一致。
 - 每次打包前生成独立 `releaseId` 和 UTC `releaseCreatedAtUtc`，随安装载荷保存 `release-info.json`。同版新分发也可更新，软件版本不加后缀；旧版本、旧分发不降级。
 - tag 使用 `simple-download-windows-v<version>-<releaseId>`；附件仍用 ASCII `SimpleDownload-<version>-Windows-Setup.exe`。不同分发使用不同 tag，不覆盖旧附件，不使用共用仓库的 `latest`。
 - `installerUrl` 指向本人 `Lacr1me/springhues-releases` 的固定 tag 附件；`fileName` 为 `简单下载.exe`；`size` 和 `sha256` 来自最终安装包。`releasePageUrl` 必须是相同 tag，`publishedAtUtc` 是实际公开时间，`notes` 为简短更新说明。
@@ -366,14 +381,14 @@ $env:PORT = 4173; node scripts/serve.mjs      # 打开 http://127.0.0.1:4173 ；
 
 1. **归档保留窗口「每个频道只保留最近 7 期」——已实施（2026-10-17）**。
    - 规则：游戏日报、民生日报各自取索引里按日期倒序的前 7 个日期（不假设日期连续）。更早期次的索引条目、正文 JSON、公开 PNG（`downloads/<频道>/<日期>.png`）以及只被这些旧期次引用的 `game-brief-assets/` 配图一起移除；被保留期次、其它页面或 `data/.pending` 草稿引用的配图一律保留。旧内容只留在 git 历史里（需要时用 `git show <提交>:<路径>` 或 `git checkout <提交> -- <路径>` 取回），**没有重写历史**，GitHub 上显示的仓库体积不会因此变小，缩小的是发布出去的站点（Pages 上限 1 GB）。
-   - 命令：`node scripts/prune-archive.mjs`（默认 dry-run，只打印将移除的内容、数量和体积）；确认后加 `--apply`（用 `git rm` 删除受跟踪文件、只过滤索引条目、并自动重跑 `scripts/build-embedded.mjs`）。可选 `--keep=7`、`--channel=game|minsheng|both`。重复运行无副作用；索引与文件不一致（如索引有条目但 PNG 缺失）会逐条提示。脚本**只处理受 git 跟踪的文件，绝不删除未跟踪文件**。
+   - 先预览并核对已获授权的目标频道，再使用同一显式频道执行。裁剪会在改写索引前复查所有选定频道的保留期正文与 PNG，缺失时停止。命令、保护范围和先后顺序以[运行手册](daily-runbook.md#归档保留窗口)为准。
    - 结果（2026-10-17 实施前后）：游戏日报索引 55 期 → 7 期（2026-10-10～2026-10-17；10-16 本就没有期次），民生日报 57 期 → 7 期（2026-10-11～2026-10-17）。`downloads/game` 55 张 473.9 MB → 7 张 64.6 MB；`downloads/minsheng` 57 张 111.5 MB → 7 张 16.0 MB；`game-brief-assets` 受跟踪文件 3426 个 418.4 MB → 483 个 91.3 MB；共 `git rm` 3139 个文件（约 834 MB）。本地 `dist/` 由 758.8 MB 降到 210.8 MB（本地构建会把未跟踪配图一并复制，CI 上更小）。
-   - 未跟踪旧图：`game-brief-assets/` 里有 184 个未跟踪的旧日期图片（约 14.4 MB）不在 git 里，删了无法恢复，脚本一律不动，只在 dry-run 里提示数量。作者确认不再需要后可手动删除；同时 `offline-homepage-editor/`、`output/` 等其它未跟踪内容也未触碰。
-   - 每日衔接：**每次发布成功后运行 `node scripts/prune-archive.mjs --apply` 并随该期提交**（顺序见 `docs/daily-runbook.md`「归档保留窗口」）。没有自动接进发布脚本：发布事务的日志按索引前后哈希判断能否恢复，事务外改索引会让同日重跑报 `PUBLISH_CONFLICT`。
+   - 2026-10-17 的未跟踪旧图记录：`game-brief-assets/` 里有 184 个未跟踪的旧日期图片（约 14.4 MB）不在 git 里，删了无法恢复，脚本一律不动，只在 dry-run 里提示数量。作者确认不再需要后可手动删除；同时 `offline-homepage-editor/`、`output/` 等其它未跟踪内容也未触碰。
+   - 在目标频道发布事务完成、正式验证通过后及提交前按上述同一频道预览和执行。详情见 `docs/daily-runbook.md` 的“归档保留窗口”。事务外改索引会导致同日恢复报 `PUBLISH_CONFLICT`。
    - 连带改动：① 首页计数器的标签由「简报期数」改为「近期简报」（它统计两个索引当前的期数之和，归档只剩 7 期后不再是历史累计）；② `scripts/check-daily-backlog.mjs` 把早于频道最早在档期次的日期视为已按窗口移除，不再当作历史缺口；③ 原先直接读 `data/` 里 2026-08～09 旧期次的测试，改读固定夹具 `scripts/fixtures/archive-seed/`（真实期次的副本，另由 `scripts/state-evidence-fixtures.mjs` 的 `archiveSeedRoot` / `materializeArchiveSeed` 提供），以后清理不会再弄坏这些测试；`scripts/test-health-browser.mjs` 改为取各频道索引里最新两期。新增 `scripts/test-prune-archive.mjs`，已挂进 `test-daily-operations.mjs`，CI 会跑。
    - 注意：`test-site.mjs`、`verify-build.mjs` 对索引里每一期检查 PNG 是有效 PNG，所以**仍然不能只删图或只改索引**；一律用上面的脚本。`data/embedded.js` 仍由 `build-embedded.mjs` 生成，禁止手改。
-2. `scripts/verify-home-redesign.mjs` 里的旧占位 slug 需要更新（见第 7 节）。
-3. 国内镜像未做（第 10 节）；Windows 更新客户端与清单契约已纳入 0.2.1，本地准备与线上发布状态按第 11 节分别核验。
+2. 首页浏览器检查依赖当前作品数据，验证入口见第 7 节。
+3. Android 官网副本见第 10 节，Windows 清单见第 11 节。下面的网络选型记录仅供追溯，当前可用性需另行实测。
 3a. **网站本体在国内访问卡（作者已提出，尚未选方案）**：站点在 GitHub Pages，GitHub 没有中国大陆节点，国内访问不稳定。下面是评估，不是事实，动手前先用国内测速站（如 boce、17ce、itdog）实测现状和候选方案：
    - 公开的对比测评（2024 年，较旧，需复测）认为：GitHub Pages 国内不稳定；Cloudflare Pages 国内延迟高（回源海外）；Vercel 国内较好但平台默认域名常被墙、必须绑自有域名，免费档有体积等限制；腾讯云 EdgeOne Pages 国内最好，其「国内站」需要 ICP 备案，「国际站」免备案但国内只能算「还行」。
    - 候选：① 国内对象存储 + CDN（阿里云 OSS、腾讯云 COS、七牛等），最稳，但域名在国内服务必须 ICP 备案（周期约数天到数周，未核实），需要账号和费用；② EdgeOne Pages 国际站，免备案、改动小，速度中等；③ 海外或香港轻量服务器自己跑 Nginx，国内访问取决于线路，要运维；④ 在 GitHub Pages 前面加 Cloudflare 免费 CDN，国内收益有限，不推荐作为主方案。
@@ -385,13 +400,13 @@ $env:PORT = 4173; node scripts/serve.mjs      # 打开 http://127.0.0.1:4173 ；
    - 备选：Vercel + 自有域名（国内通常可用，但平台默认域名常被墙，访问质量会波动，免费档有限制）；以后改主意愿意备案，则走大陆对象存储 + CDN，是最稳的。
    - 站点本体并不重：首页脚本约 120 KB、首屏图几百 KB；真正的大文件是 3840px 的日报 PNG（单张约 8 MB，只在点下载时才加载）。
 4. 卡片没有配图；网页设计已有专属「浏览器」载体（`site/js/carriers/browser.js`），Mod / 游戏仍在用通用「碎片卡」，专属载体（Mod 补丁碎片或卡带、游戏光盘或卡带）未做。
-5. `docs/personal-site.md` 与 `AGENTS.md` 的目录表已按新结构更新，但 `README.md` 仍是旧描述，仅供追溯。
-6. 隐私页（`privacy/index.html`）开头写「最后更新：2026 年 10 月 17 日」。以后只要改动涉及留言或浏览器本地存储的行为，必须同步改隐私页内容和这个日期，并跑 `node scripts/test-messages.mjs`。首页现在写入三个本地键：`springhues.home.theme`、`springhues.home.introAt`、`springhues.home.introSeen`（隐私页已列出）。
+5. [README](../README.md) 提供项目入口。最新作品与下载以本地清单及实际部署结果为准。
+6. 涉及留言、访问统计或浏览器本地存储行为的调整，同步更新 `privacy/index.html` 中的说明和日期，并按影响运行 `node scripts/test-messages.mjs`。
 7. 首页文案（作品区导语、关于区三段、页脚）是 AI 按作者的作品介绍代写的。第二段「目前的软件都以本地处理为先……」是依据两个软件的介绍概括的，作者尚未逐字确认。
 8. 窄屏（360–430px）下 Windows 窗口卡的标题栏文件名与控件点、NEW 角标会有些拥挤（不影响使用）。
 9. 游戏日报页日间首屏蓝色占比约 29.8%，略低于 30%：日报纸面保持冷白是有意取舍，规范里列为例外。
-10. 清理项：`.worktrees/site-redesign` 与分支 `feat/site-redesign` 已合并进 `main`，内含约 95 MB 的设计草稿 `.agents/`（设计 / 评审 / 截图 / 日志）。作者说先留着；确认不再需要后：`git worktree remove --force .worktrees/site-redesign` 再 `git branch -d feat/site-redesign`。**`.worktrees/` 下其它目录（`task-b-*`、`task-c-*`）属于日报自动化，不要动。**
-11. 首屏主视觉原图 `assets/hero/风格化.jpeg`（5 MB）只在本地，被 `.gitignore` 忽略，也不会进 `dist/`；作者另有备份 `D:\下载\风格化.jpeg`。重新生成网页尺寸：`node scripts/build-hero-assets.mjs`（`--check` 只校验现有产物，`--palette` 输出取样色）。
+10. 历史改版工作树与设计草稿按原要求保留。先用 `git worktree list` 核对实际状态，避免影响日报自动化的工作树。
+11. 首屏主视觉的网页尺寸图片在 `assets/hero/web/`。用 `node scripts/build-hero-assets.mjs --check` 校验现有产物。重新生成前先确认原图和脚本输入路径，仓库不含原图。
 12. 真机验证缺口：动画手感、真实 GPU、真实手机、Safari、Firefox、读屏软件，都没有测过；开场动画「完整版」约 2.5 秒，嫌长可改 `site/js/loader/loader.js` 的时间线。
 
 ---
@@ -415,7 +430,7 @@ $env:PORT = 4173; node scripts/serve.mjs      # 打开 http://127.0.0.1:4173 ；
 > 先读 `docs/HANDOFF.md`（第 4、5、6 节）。我有一个新软件：名称 / 简介 / 平台 / 版本 / 更新日期 / 本地安装包路径 如下：……。请：1) 按第 5 节把安装包以 ASCII 文件名传到 `Lacr1me/springhues-releases` 的新 Release（附 .sha256，并核对 digest）；2) 在 `site/works.json` 新增作品（卡片简介 ≤120 字，长介绍放 `details`，下载链接用带 tag 的直链，另加「发布页与校验值」）；3) 跑第 6 节的测试；4) 只暂存自己改的文件并提交，推送前先问我。
 
 **B. 发布已有软件的新版本**
-> 先读 `docs/HANDOFF.md` 第 5、6 节。把 `<软件名>` 的新版本 `<版本>`（安装包在 `<路径>`）按第 5 节发布为新 Release，更新 `site/works.json` 里该作品的 `version`、`updatedAt` 和下载链接，跑测试，提交，推送前问我。
+> 先读 `docs/HANDOFF.md` 第 5、6 节。按指定版本、安装包和发布范围更新 Release 及网站链接。简单下载还需按第 10 或 11 节同步客户端清单。完成相关验证，提交，推送前问我。
 
 **C. 把一个页面改成站点风格**
 > 先读 `docs/shard-style.md` 和 `site/css/shard-theme.css`，再把 `<页面路径>` 改成 SHARD 风格（或按 `docs/shard-style-prompt.txt` 的提示词执行）。不得修改日报导出消费的文件；完成后运行 `node scripts/check-shard-style.mjs` 与 `node scripts/test-site.mjs`。
@@ -427,7 +442,7 @@ $env:PORT = 4173; node scripts/serve.mjs      # 打开 http://127.0.0.1:4173 ；
 > 先读 `docs/HANDOFF.md` 第 6、12 节。用 `gh run list` 看最近一次部署是否成功；检查 `scripts/build-site.mjs` 的白名单是否包含新文件；再看是否是 10 分钟缓存或 `?v=` 版本戳不一致造成。
 
 **F. 清理旧归档（每次日报发布成功后）**
-> 先读 `docs/HANDOFF.md` 第 12 节第 1 条和 `docs/daily-runbook.md` 的「归档保留窗口」。先运行 `node scripts/prune-archive.mjs` 看 dry-run 报告（每频道应只剩最近 7 期，不得出现未跟踪文件被删），确认后加 `--apply`；再跑 `node scripts/test-site.mjs`、`node scripts/build-site.mjs`、`node scripts/verify-build.mjs`；用 `git status --short` 确认暂存区只含本次发布文件和清理产生的删除，只按路径暂存并提交，推送前问我。不要手工删 `downloads/`、`game-brief-assets/`，也不要动未跟踪文件。
+> 按第 12 节和运行手册的“归档保留窗口”，只预览、核对并按同一明确频道执行已授权清理。核对暂存区和索引，按运行手册验证，再按授权范围提交与推送。
 ---
 
 ## 15. 常见坑（这台机器上踩过的）
@@ -438,7 +453,6 @@ $env:PORT = 4173; node scripts/serve.mjs      # 打开 http://127.0.0.1:4173 ；
 - 不要用 `-F -` 加 here-string 当提交信息；用 `$msg = @'...'@; git commit -m $msg`。
 - 路径含中文和空格（`F:\Codex-App\MC mods\…`），一律用 `-LiteralPath` 并加引号。
 - `git` 提示 `LF will be replaced by CRLF` 是 `core.autocrlf=true` 的正常提示，不是错误。恢复文件内容时用 `git show HEAD:path` 的原始字节，别用 `Set-Content` 管道改编码。
-- `git status` 在主目录会提示 `${CODEX_PROJECT_DIR-./` 目录打不开，这是历史遗留的异常目录名，可忽略。
 - GitHub 附件名里的中文会被改写，所以附件一律 ASCII。
 - 文档里不要写已移除的第三方动画库的名字（`test-home.mjs` 会扫 `docs/` 并报错）。
 - 改了 `site/css` 里的颜色属性，不要用命名色（`red`、`blue`……），也不要在 `pages-messages.css`、`pages-privacy.css` 里写十六进制色值，检查脚本会报错。
@@ -446,8 +460,8 @@ $env:PORT = 4173; node scripts/serve.mjs      # 打开 http://127.0.0.1:4173 ；
 
 ---
 
-## 16. 交付状态快照
+## 16. 初版交付记录（2026-10-17）
 
 - 本文随提交 “Add real works, download links and handoff docs” 一起提交；之后的变更以 `git log` 为准。读到本文时先用 `git status` 与 `git log origin/main..HEAD` 确认本地是否有未推送的提交。
-- 三个发布仓库里已有的 Release 见第 1 节表格；`springhues-web` 暂无内容。
+- 初版交付后作品、安装包和网站结构均有变化，实际版本按第 1 节核对。
 - 已验证：首页单测、`test-site`、`check-shard-style`、隔离环境下的 `build-site` + `verify-build`（图片接入前的版本）、三个下载直链的匿名访问与 SHA-256 一致性、Edge 下首页与详情页无控制台错误。未验证：真机手感、真实下载安装、国内网络下的下载速度。

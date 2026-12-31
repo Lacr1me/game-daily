@@ -1,4 +1,4 @@
-import { authenticatedUser, callSupabaseRpc, jsonResponse, parseCsv, readEnv, rejectDisallowedOrigin } from "../_shared/http.js";
+import { authenticatedUser, callSupabaseRpc, jsonResponse, parseCsv, readEnv, withAllowedOrigin } from "../_shared/http.js";
 import { validateReplyInput } from "../_shared/validation.js";
 
 const MAX_BODY_BYTES = 4096;
@@ -37,17 +37,11 @@ function adminItem(item) {
 }
 
 async function requireAdministrator(request, origin) {
-  let auth;
-  try { auth = await authenticatedUser(request); } catch {
-    return { response: jsonResponse(503, { error: { code: "AUTH_UNAVAILABLE", message: "登录验证暂时不可用。" } }, origin) };
-  }
+  const auth = await authenticatedUser(request);
   if (!auth.ok) {
     return { response: jsonResponse(401, { error: { code: "UNAUTHORIZED", message: "请先登录后台。" } }, origin) };
   }
-  let allowedIds;
-  try { allowedIds = new Set(parseCsv(readEnv("MESSAGE_ADMIN_USER_IDS"))); } catch (error) {
-    return { response: jsonResponse(503, { error: { code: "SERVER_NOT_CONFIGURED", message: error.message } }, origin) };
-  }
+  const allowedIds = new Set(parseCsv(readEnv("MESSAGE_ADMIN_USER_IDS")));
   if (!allowedIds.has(auth.user.id)) {
     return { response: jsonResponse(403, { error: { code: "FORBIDDEN", message: "当前账号没有留言管理权限。" } }, origin) };
   }
@@ -73,7 +67,7 @@ async function listMessages(request, origin) {
     p_cursor_id: cursor.id
   });
   if (!result.ok || !Array.isArray(result.data)) {
-    console.error("list_messages_for_admin_internal failed", result.status, result.data);
+    console.error("list_messages_for_admin_internal failed", result.status);
     return jsonResponse(500, { error: { code: "ADMIN_LIST_FAILED", message: "审核队列暂时无法读取。" } }, origin);
   }
   const rows = result.data;
@@ -119,20 +113,17 @@ async function updateMessage(request, origin, administratorId) {
     p_admin_id: administratorId
   });
   if (!result.ok || !Array.isArray(result.data)) {
-    console.error("update_message_for_admin_internal failed", result.status, result.data);
+    console.error("update_message_for_admin_internal failed", result.status);
     return jsonResponse(500, { error: { code: "ADMIN_UPDATE_FAILED", message: "留言暂时无法更新。" } }, origin);
   }
   if (!result.data.length) return jsonResponse(404, { error: { code: "MESSAGE_NOT_FOUND", message: "留言不存在。" } }, origin);
   return jsonResponse(200, { item: adminItem(result.data[0]) }, origin);
 }
 
-Deno.serve(async (request) => {
-  const gate = rejectDisallowedOrigin(request);
-  if (gate.response) return gate.response;
-  const origin = gate.origin;
+Deno.serve(withAllowedOrigin(async (request, origin) => {
   const admin = await requireAdministrator(request, origin);
   if (admin.response) return admin.response;
   if (request.method === "GET") return listMessages(request, origin);
   if (request.method === "PATCH") return updateMessage(request, origin, admin.user.id);
   return jsonResponse(405, { error: { code: "METHOD_NOT_ALLOWED", message: "仅支持 GET 与 PATCH。" } }, origin, { Allow: "GET, PATCH, OPTIONS" });
-});
+}));

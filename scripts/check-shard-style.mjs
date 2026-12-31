@@ -8,11 +8,11 @@
 // 规则：
 //   1. 非零圆角：border-radius / border-*-radius 不是 0 即错；白名单 RADIUS_ALLOW（.sd-dot、.sd-avatar，值限 50%）。
 //   2. 门控：GATED 文件（shard-theme.css、pages-daily.css）里每条顶层规则的选择器必须以 html.shard-live 开头
-//      （@font-face / @keyframes 除外）——这是日报导出同源的保证：导出运行时页面没有 shard-live。
+//      （@font-face / @keyframes 除外）——导出器可通过 __SHARD_FORCE__ 启用这些规则。
 //   3. 未定义 token：var(--x)（无 fallback）必须在 site/css/*.css 中定义，或属于 JS_VARS / site/js 里 setProperty 过的变量。
 //   4. token 一致性：shard-theme.css 里与 tokens.css 同名的变量（日/夜两套）值必须完全相同。
 //   5. 页面引用：SHARD_PAGES 必须引用 site/css/shard-theme.css?v=SHARD_VERSION；任何含 data-sd-page 或 sd-top 的页面同理。
-//   6. 版本戳：页面里对 site/** 资源的 ?v= 必须等于 SHARD_VERSION（portal-data.js 例外）。
+//   6. 版本戳：页面里对 site/** 资源的 ?v= 必须等于 SHARD_VERSION。
 //   7. 硬编码颜色：site/css 里颜色类属性不得用命名色（red、blue、white 等）；NO_HEX 文件（pages-messages.css、pages-privacy.css）另禁十六进制色值。
 //      shard-theme.css / tokens.css 定义 token，pages-daily.css 里日报冷白纸面等固定色允许十六进制。
 // 范围：OWNED = site/css/*.css。FROZEN_LEGACY（不扫、不改，被日报导出或后台消费）见下。
@@ -33,7 +33,7 @@ export const RADIUS_ALLOW = [{ selector: /(^|[\s>+~,.])\.sd-dot\b/, value: /^50%
 // 首页走 tokens.css 模块化样式（不引 shard-theme.css）；admin 是后台，不改。
 export const EXEMPT_SHARD_REF = ['index.html'];
 // 被日报导出器或后台消费的旧样式：不扫描、不修改。
-export const FROZEN_LEGACY = ['brand.css', 'styles.css', 'portal.css', 'home.css', 'site-shell.js', 'minsheng/', 'admin/'];
+export const FROZEN_LEGACY = ['brand.css', 'styles.css', 'portal.css', 'site-shell.js', 'minsheng/', 'admin/'];
 // 由脚本写入的变量（element.style.setProperty / 内联 style），CSS 里只读不定义。
 export const JS_VARS = ['--cols', '--rows', '--tilt', '--dx', '--dy', '--press', '--p', '--r', '--ar', '--k', '--ki', '--shape', '--shape-in', '--face-bg', '--face-fg', '--edge-c', '--glare-x', '--glare-y', '--tilt-x', '--tilt-y', '--py', '--G', '--accent', '--shot-ratio'];
 const SKIP_DIRS = new Set(['admin', 'works', 'dist', '.agents', '.worktrees', '.git', 'node_modules', 'output', 'offline-homepage-editor', 'downloads', 'data', 'artifacts', 'vendor', 'assets', 'brand-assets', 'game-brief-assets', 'daily-brief-template-package', '.codex', '.tools', '.github', 'docs', 'supabase', 'scripts']);
@@ -127,7 +127,7 @@ export function scanCss(text, file = '<css>', ctx = {}) {
     }
     if (ctx.gated) {
       for (const sel of splitTop(r.selector, ',')) {
-        if (!/^\s*html\.shard-live(?![\w-])/.test(sel)) errors.push(`${file}: 未门控规则 “${sel.trim()}”（必须以 html.shard-live 开头，保证日报导出时不生效）`);
+        if (!/^\s*html\.shard-live(?![\w-])/.test(sel)) errors.push(`${file}: 未门控规则 “${sel.trim()}”（必须以 html.shard-live 开头，限定 SHARD 页面作用域）`);
       }
     }
   }

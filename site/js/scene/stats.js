@@ -1,3 +1,6 @@
+import { publishedEditions } from '../data/editions.js';
+export { publishedEditions };
+
 // 面板数字全部来自真实来源：GoatCounter 的每日快照与仓库里的归档清单。
 // 快照由 scripts/build-site.mjs 在构建时刷新，避免浏览器跨域取数。
 const COUNTER_URL = 'data/scene-stats.json';
@@ -26,10 +29,9 @@ function count(value) {
   return number.toLocaleString('zh-CN');
 }
 
-function editions(list) {
-  if (!list) return [];
-  if (Array.isArray(list)) return list;
-  return Array.isArray(list.editions) ? list.editions : [];
+function availableEditions(result, now) {
+  if (result.status !== 'fulfilled') return [];
+  try { return publishedEditions(result.value, now); } catch { return []; }
 }
 
 export async function loadStats() {
@@ -64,8 +66,9 @@ export async function loadStats() {
     break;
   }
 
-  const gameList = game.status === 'fulfilled' ? editions(game.value) : [];
-  const civicList = civic.status === 'fulfilled' ? editions(civic.value) : [];
+  const now = Date.now();
+  const gameList = availableEditions(game, now);
+  const civicList = availableEditions(civic, now);
   const total = gameList.length + civicList.length;
   if (total > 0) set('issues', count(total));
 

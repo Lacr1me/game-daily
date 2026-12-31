@@ -1,8 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, rename } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
+import { embeddedArchiveBytes } from './build-embedded.mjs';
+import { sha256 as hash, writeFileAtomic } from './lib/fs-atomic.mjs';
 
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const jsonBytes = value => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
 async function optional(file) {
   try { return await readFile(file); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
@@ -13,11 +14,7 @@ function conflict(message) { throw new Error(`PUBLISH_CONFLICT: ${message}`); }
 // Unique staged files are retained on failure. Recovery inspects bytes, not just steps.
 async function replace(file, bytes, afterStage = async () => {}) {
   await mkdir(path.dirname(file), { recursive: true });
-  const staged = `${file}.${randomUUID()}.staged`;
-  const handle = await open(staged, 'wx');
-  try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
-  await afterStage();
-  await rename(staged, file);
+  await writeFileAtomic(file, bytes, { beforeRename: afterStage, retainStaged: true });
 }
 
 export async function runPublishTransaction({ root, date, channel, runId, preflight, updateState,
@@ -110,9 +107,7 @@ export async function runPublishTransaction({ root, date, channel, runId, prefli
   } else if (hash(beforeIndex) !== journal.indexAfterSha256) conflict('index changed before replacement');
   if (journal.step !== 'complete') await progress('index');
   if (channel === 'game') {
-    const briefs = {};
-    for (const edition of journal.manifestAfter.editions) briefs[edition.date] = JSON.parse(await readFile(path.join(root, edition.file), 'utf8'));
-    const embedded = Buffer.from(`globalThis.__GAME_BRIEF_ARCHIVE__ = ${JSON.stringify({ manifest: journal.manifestAfter, briefs })};\n`);
+    const embedded = await embeddedArchiveBytes(root, journal.manifestAfter);
     const embeddedPath = path.join(root, 'data/embedded.js');
     const existing = await optional(embeddedPath);
     if (!existing?.equals(embedded)) {

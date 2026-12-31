@@ -1,5 +1,6 @@
-import { verifySoftwareUpdates } from "./test-software-updates.mjs";
-import { verifyAndroidUpdates } from "./test-android-updates.mjs";
+import { verifySoftwareUpdates, verifyAndroidUpdates } from "./lib/software-updates.mjs";
+import { sha256, validatePng3840 } from "./lib/fs-atomic.mjs";
+import { verifyPublishedMedia } from "./public-media.mjs";
 import { access, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { assertGameArchiveConsistency, assertManifestEdition, assertMinshengArchiveConsistency } from "./archive-consistency.mjs";
@@ -8,24 +9,37 @@ import { validateMinsheng } from "./minsheng-lib.mjs";
 import { checkHeroAssets } from "./build-hero-assets.mjs";
 import { parseWorks } from "../site/js/data/works.js";
 import { SHARD_VERSION } from "./check-shard-style.mjs";
-await import("../portal-data.js");
 
 const root = process.cwd();
 const output = path.join(root, "dist");
+// Existing Windows checkouts can still have CRLF bytes after .gitattributes changes.
+const notices = (await readFile(path.join(output, "THIRD-PARTY-NOTICES.txt"), "utf8")).split(/\r?\n/);
+for (const file of ["vendor/lenis/lenis.min.js", "vendor/three/three.core.min.js", "vendor/three/three.module.min.js"]) {
+  const hash = sha256(await readFile(path.join(output, file)));
+  if (!notices.includes(`sha256 ${file}: ${hash}`)) {
+    throw new Error(`${file} 与 THIRD-PARTY-NOTICES.txt 的 SHA-256 声明不符，请核对版本和 LF 换行`);
+  }
+}
+await verifyPublishedMedia(output);
 await verifySoftwareUpdates(output, { sourceRoot: root });
 await verifyAndroidUpdates(output, { sourceRoot: root });
 for (const file of ["brand.css", "portal.css", "site-shell.js"]) await access(path.join(output, file));
 const adminIndex = path.join(output, "admin", "messages", "index.html");
 const hasAdmin = await access(adminIndex).then(() => true, () => false);
-const required = ["index.html", "home.css", "portal-data.js", "portal.js", "THIRD-PARTY-NOTICES.txt", "data/resources.json", "message-config.js", "message-client.js", "messages/index.html", "messages/app.js", "privacy/index.html", "works/slice-shop/index.html", "works/springhues-bookstore/index.html", "app.js", "game/index.html", "minsheng/index.html", "minsheng/message-link.css", "minsheng/aligned-layout.css", "brand-assets/springhues-logo.png", "data/index.json", "data/minsheng/index.json", ".nojekyll"];
+const required = ["index.html", "site/js/data/editions.js", "THIRD-PARTY-NOTICES.txt", "message-config.js", "message-client.js", "messages/index.html", "messages/app.js", "privacy/index.html", "works/slice-shop/index.html", "works/springhues-bookstore/index.html", "app.js", "game/index.html", "minsheng/index.html", "minsheng/message-link.css", "minsheng/aligned-layout.css", "brand-assets/springhues-logo.png", "data/index.json", "data/minsheng/index.json", ".nojekyll"];
+required.push("site/js/data/daily-refresh.js");
 if (hasAdmin) required.push("admin/messages/index.html", "admin/messages/admin.css", "admin/messages/client.js", "admin/messages/app.js");
 for (const file of required) {
   await access(path.join(output, file));
 }
-await access(path.join(output, "data", ".pending")).then(
-  () => { throw new Error("构建产物不得包含 data/.pending 草稿"); },
-  () => {}
-);
+for (const localOnly of ["data/.pending", "offline-homepage-editor", "home.css", "portal-data.js", "portal.js", "data/resources.json"]) {
+  try {
+    await access(path.join(output, localOnly));
+    throw new Error(`构建产物不得包含 ${localOnly}`);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
 
 const gameManifest = await readJson(path.join(output, "data", "index.json"));
 const civicManifest = await readJson(path.join(output, "data", "minsheng", "index.json"));
@@ -75,7 +89,7 @@ if (!portalHtml.includes('class="quick-message-link"') || portalHtml.includes("d
 for (const id of ["worksWall", "civicLink", "gameLink"]) {
   if (!portalHtml.includes(`id="${id}"`)) throw new Error(`首页缺少入口 ${id}`);
 }
-globalThis.SpringhuesPortalData.parseCatalog(await readJson(path.join(output, "data", "resources.json")), { includeUnpublished: true });
+if (portalHtml.includes("portal-data.js")) throw new Error("首页仍在加载旧门户脚本");
 if (!messageHtml.includes('id="messageList"') || !messageHtml.includes("data-message-form")) throw new Error("构建产物缺少完整留言页");
 if (hasAdmin && (!adminHtml.includes('name="robots" content="noindex,nofollow,noarchive"') || !adminHtml.includes('http-equiv="Cache-Control" content="no-store') || !adminHtml.includes('id="loginForm"'))) throw new Error("构建产物缺少受保护且禁缓存的留言后台登录页");
 if (hasAdmin && (!adminHtml.includes('role="tablist"') || !adminHtml.includes('id="websiteChangesPanel"') || !adminHtml.includes('id="maintenancePanel"') || !adminHtml.includes('id="websiteChangesTab" class="active"'))) throw new Error("构建产物缺少默认日志页的管理员三标签页");
@@ -111,6 +125,29 @@ for (const rel of ["brand.css", "styles.css", "site-shell.js", "app.js", "minshe
 }
 const builtWorks = parseWorks(await readJson(path.join(output, "site", "works.json")));
 if (!builtWorks.works.length) throw new Error("作品清单不能为空");
+for (const work of builtWorks.works) {
+  if (work.prompt) await access(path.join(output, work.prompt));
+  for (const link of work.links || []) {
+    if (!link.href || !link.href.startsWith("works/")) continue;
+    const rel = link.href.split(/[?#]/)[0];
+    const target = rel.endsWith("/") ? path.join(output, rel, "index.html") : path.join(output, rel);
+    await access(target);
+  }
+}
+const FORBIDDEN_WORK_DEV = new Set(["build.mjs", "test-stats.mjs", "kit", "src", "README.md", "SOURCES.md", "content.mjs", "machine.mjs", "model.mjs"]);
+for (const file of await listFiles(path.join(output, "works"))) {
+  const rel = path.relative(path.join(output, "works"), file);
+  const bad = rel.split(path.sep).find((seg) => FORBIDDEN_WORK_DEV.has(seg));
+  if (bad) throw new Error(`dist/works 不得包含开发源码或构建脚本：works/${rel.replaceAll("\\", "/")}`);
+}
+for (const slugDir of await readdir(path.join(output, "works"), { withFileTypes: true })) {
+  if (!slugDir.isDirectory()) continue;
+  for (const item of await readdir(path.join(output, "works", slugDir.name), { withFileTypes: true })) {
+    if (FORBIDDEN_WORK_DEV.has(item.name)) {
+      throw new Error(`dist/works 不得包含开发源码或构建脚本：works/${slugDir.name}/${item.name}`);
+    }
+  }
+}
 const principles = await readFile(path.join(output, "works/simple-download/index.html"), "utf8");
 if (!principles.includes("site/js/shell/shell.js") || !principles.includes("site/css/shard-theme.css")) throw new Error("简单下载原理页缺少共享外壳");
 for (const platform of ["windows", "android"]) {
@@ -127,8 +164,5 @@ async function listFiles(target) {
   return out;
 }
 async function assertPng(file, label) {
-  const buffer = await readFile(file);
-  if (buffer.length <= 24) throw new Error(`${label} PNG 文件不能为空`);
-  if (!buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error(`${label} 必须是有效 PNG`);
-  if (buffer.readUInt32BE(16) !== 3840) throw new Error(`${label} PNG 宽度必须为 3840px`);
+  validatePng3840(await readFile(file), label);
 }

@@ -1,10 +1,17 @@
 export const MESSAGE_LIMITS = Object.freeze({ nickname: 20, content: 300, reply: 500 });
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
 
 export function codePointLength(value) { return Array.from(value).length; }
 export function normalizeNickname(value) { return String(value ?? "").normalize("NFKC").trim().replace(/\s+/gu, " "); }
 export function normalizeContent(value) { return String(value ?? "").normalize("NFKC").replace(/\r\n?/gu, "\n").trim(); }
 
 export function validateMessage(input) {
+  if (CONTROL_CHARACTERS.test(input?.nickname)) {
+    return { ok: false, code: "INVALID_NICKNAME", message: "昵称包含不支持的字符。" };
+  }
+  if (CONTROL_CHARACTERS.test(input?.content)) {
+    return { ok: false, code: "INVALID_CONTENT", message: "留言包含不支持的字符。" };
+  }
   const nickname = normalizeNickname(input?.nickname);
   const content = normalizeContent(input?.content);
   if (codePointLength(nickname) < 1 || codePointLength(nickname) > MESSAGE_LIMITS.nickname) {
@@ -74,14 +81,23 @@ let turnstileLoader;
 export function loadTurnstile() {
   if (globalThis.turnstile) return Promise.resolve(globalThis.turnstile);
   if (turnstileLoader) return turnstileLoader;
+  const script = document.createElement("script");
+  let timeout;
   turnstileLoader = new Promise((resolve, reject) => {
-    const script = document.createElement("script");
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
     script.defer = true;
     script.onload = () => globalThis.turnstile ? resolve(globalThis.turnstile) : reject(new Error("Turnstile 未加载。"));
     script.onerror = () => reject(new Error("人机验证服务加载失败。"));
+    timeout = setTimeout(() => reject(new Error("人机验证服务加载超时，请重试。")), 15_000);
     document.head.append(script);
+  }).catch((error) => {
+    turnstileLoader = null;
+    script.remove();
+    throw error;
+  }).finally(() => {
+    clearTimeout(timeout);
+    script.onload = script.onerror = null;
   });
   return turnstileLoader;
 }
@@ -100,7 +116,8 @@ class TurnstileGate {
     let resolveToken;
     let rejectToken;
     const promise = new Promise((resolve, reject) => { resolveToken = resolve; rejectToken = reject; });
-    this.pending = { promise, resolve: resolveToken, reject: rejectToken };
+    const onTimeout = () => this.finish(new Error("人机验证超时，请重试。"));
+    this.pending = { promise, resolve: resolveToken, reject: rejectToken, timer: setTimeout(onTimeout, 120_000) };
     try {
       if (this.widgetId === null) {
         this.widgetId = turnstile.render(this.container, {
@@ -110,13 +127,13 @@ class TurnstileGate {
           action: "submit_message",
           callback: (token) => this.finish(null, token),
           "error-callback": () => this.finish(new Error("人机验证失败，请重试。")),
+          "timeout-callback": onTimeout,
           "expired-callback": () => this.finish(new Error("验证已过期，请重试。"))
         });
       }
       turnstile.execute(this.widgetId);
     } catch (error) {
-      this.pending = null;
-      rejectToken(error);
+      this.finish(error);
     }
     return promise;
   }
@@ -125,11 +142,16 @@ class TurnstileGate {
     if (!this.pending) return;
     const pending = this.pending;
     this.pending = null;
+    clearTimeout(pending.timer);
     if (error) pending.reject(error); else pending.resolve(token);
   }
 
   reset() {
-    if (this.widgetId !== null && globalThis.turnstile) globalThis.turnstile.reset(this.widgetId);
+    if (this.widgetId === null) return;
+    try { globalThis.turnstile.reset(this.widgetId); } catch {
+      this.widgetId = null;
+      this.container.replaceChildren();
+    }
   }
 }
 
@@ -174,8 +196,8 @@ export function bindMessageForm(form, { config, onSuccess } = {}) {
     } catch (error) {
       setStatus(status, error?.message || "留言暂时无法提交，请稍后重试。", "error");
     } finally {
-      gate.reset();
       button.disabled = false;
+      gate.reset();
     }
   });
 

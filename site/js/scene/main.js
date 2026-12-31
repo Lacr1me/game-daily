@@ -1,6 +1,7 @@
 // 场景页：三维微缩街景的渲染循环、昼夜与季节切换、真实数字。
 import { createExperience } from './three-scene.js';
 import { loadStats } from './stats.js';
+import { currentTheme, requestTheme } from '../core/theme.js';
 
 const stage = document.querySelector('[data-scene-stage]');
 const canvas = document.querySelector('[data-scene-canvas]');
@@ -20,7 +21,7 @@ if (stage && canvas && canvas.getContext) {
 
   if (experience) {
     const state = {
-      theme: document.documentElement.getAttribute('data-theme') === 'night' ? 'night' : 'day',
+      theme: currentTheme(),
       season: 'spring'
     };
 
@@ -36,22 +37,14 @@ if (stage && canvas && canvas.getContext) {
 
     // 页面里的昼夜按钮复用站点的主题开关，页首图标与场景保持一致。
     for (const button of dayNight) {
-      button.addEventListener('click', () => {
-        const wanted = button.dataset.daynight === 'night' ? 'night' : 'day';
-        const current = document.documentElement.getAttribute('data-theme') === 'night' ? 'night' : 'day';
-        if (wanted === current) return;
-        const shellButton = document.querySelector('.sd-actions .sd-act');
-        if (shellButton) {
-          shellButton.click();
-        } else {
-          document.documentElement.setAttribute('data-theme', wanted);
-        }
-      });
+      button.addEventListener('click', () => requestTheme(button.dataset.daynight));
     }
 
     const themeObserver = new MutationObserver(() => {
-      const next = document.documentElement.getAttribute('data-theme') === 'night' ? 'night' : 'day';
-      if (next !== state.theme) syncTheme(next);
+      const next = currentTheme();
+      if (next === state.theme) return;
+      syncTheme(next);
+      if (reduced.matches) drawOnce();
     });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
@@ -59,6 +52,7 @@ if (stage && canvas && canvas.getContext) {
       button.addEventListener('click', () => {
         state.season = button.dataset.season;
         experience.setSeason(state.season);
+        if (reduced.matches) drawOnce();
         for (const item of seasonButtons) {
           item.setAttribute('aria-pressed', String(item === button));
         }

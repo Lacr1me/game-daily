@@ -2,6 +2,9 @@
 // 天气随季节变化；街上的人数等于真实独立访客数。three.js 内置在 vendor/three。
 import * as THREE from '../../../vendor/three/three.module.min.js';
 
+export const INITIAL_AZIMUTH = 0.78;
+export const AZIMUTH_RANGE = [INITIAL_AZIMUTH - 0.55, INITIAL_AZIMUTH + 0.55];
+
 const B = {
   x0: -2.6, x1: 2.6,
   z0: -2.6, z1: 2.6,
@@ -152,7 +155,7 @@ export function createExperience({ canvas, stage }) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-6, 6, 6, -6, 0.1, 160);
   const target = new THREE.Vector3(0, 2.55, 0);
-  const view = { azimuth: 0.78, polar: 1.13, radius: 34, zoom: 1 };
+  const view = { azimuth: INITIAL_AZIMUTH, polar: 1.13, radius: 34, zoom: 1 };
 
   const hemi = new THREE.HemisphereLight('#FFFFFF', '#B9BEC7', 1.5);
   scene.add(hemi);
@@ -701,7 +704,7 @@ export function createExperience({ canvas, stage }) {
       if (!dragging) return;
       const dx = (event.clientX - lastX) / rect.width;
       lastX = event.clientX;
-      azimuthTarget = Math.max(-0.55, Math.min(0.55, azimuthTarget - dx * 1.1));
+      azimuthTarget = Math.max(AZIMUTH_RANGE[0], Math.min(AZIMUTH_RANGE[1], azimuthTarget - dx * 1.1));
     });
     const end = () => { dragging = false; };
     canvas.addEventListener('pointerup', end);

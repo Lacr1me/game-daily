@@ -1,5 +1,7 @@
 import path from "node:path";
+import { assertPublishTime as checkPublishTime, beijingDate } from "./lib/time.mjs";
 import { SOURCE_REGISTRY, canonicalSourceId, requiredSourceIds } from "./source-registry.mjs";
+export { beijingDate };
 
 export const CATEGORY_COUNTS = { domestic: 10, international: 10, tech: 10, ai: 5 };
 export const REQUIRED_METRIC_KINDS = ["gold", "domestic_oil", "international_oil", "usd_cny", "eur_cny", "jpy_cny"];
@@ -18,19 +20,9 @@ const CHINA_DATA_DOMAINS = [
   "sse.com.cn", "szse.cn", "ine.cn", "shfe.com.cn", "csindex.com.cn",
   "cnfin.com", "cs.com.cn", "cnstock.com", "stcn.com", "yicai.com", "cls.cn"
 ];
-export function beijingDate(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(now);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
 
-export function assertPublishTime(date, now = new Date()) {
-  const publishAt = new Date(`${date}T11:00:00+08:00`).getTime();
-  if (!Number.isFinite(publishAt) || now.getTime() < publishAt) {
-    throw new Error(`${date} 民生日报不得在北京时间 11:00 前发布`);
-  }
+export function assertPublishTime(date, now) {
+  checkPublishTime(date, now, "民生日报");
 }
 
 export function assertMinshengProductionTime(brief) {
@@ -116,8 +108,12 @@ export function validateMinsheng(brief, { expectedDate } = {}) {
       const summaryLength = [...(story.summary || "")].length;
       if (summaryLength < 40 || summaryLength > 90) errors.push(`${prefix} 摘要必须为40—90字，当前${summaryLength}字`);
       if (!story.source?.trim()) errors.push(`${prefix} 缺少来源`);
-      if (!/^https:\/\//.test(story.url || "")) errors.push(`${prefix} 必须使用 HTTPS 原文链接`);
-      if (sourcePolicyV2) validateStorySource(story, category, prefix, errors);
+      const hostname = httpsHostname(story.url);
+      if (!hostname) errors.push(`${prefix} 必须使用 HTTPS 原文链接`);
+      if (story.paper?.url !== undefined && !httpsHostname(story.paper.url)) {
+        errors.push(`${prefix} 论文链接必须使用有效的 HTTPS 地址`);
+      }
+      if (sourcePolicyV2) validateStorySource(story, category, prefix, errors, hostname);
       if (!/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(story.publishedAt || "")) errors.push(`${prefix} 发布时间格式无效`);
       const publishedDate = parseDate((story.publishedAt || "").slice(0, 10));
       if (!publishedDate) errors.push(`${prefix} 发布时间无效`);
@@ -204,10 +200,9 @@ function parseDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function validateStorySource(story, category, prefix, errors) {
+function validateStorySource(story, category, prefix, errors, hostname) {
   validateSourceOrigin(story, prefix, errors);
   if (story.source?.includes(EXTERNAL_SOURCE_MARKER)) errors.push(`${prefix} source 不得手写外网标记，由页面统一生成`);
-  const hostname = httpsHostname(story.url);
   if (!hostname) return;
   const domesticGovernmentSource = category === "domestic" && isGovernmentDomain(hostname);
   const domesticMediaSource = matchesDomain(hostname, CHINA_NEWS_DOMAINS);
@@ -255,6 +250,7 @@ function validateSourceSummary(values, label, errors) {
 }
 
 function httpsHostname(value) {
+  if (typeof value !== "string" || !value.startsWith("https://")) return "";
   try {
     const url = new URL(value);
     return url.protocol === "https:" ? url.hostname.toLowerCase().replace(/\.$/, "") : "";

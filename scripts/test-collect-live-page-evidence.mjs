@@ -6,7 +6,24 @@ import path from 'node:path';
 import { collectLivePageEvidence } from './collect-live-page-evidence.mjs';
 import { verifyPageEvidence, sha256 } from './health-lib.mjs';
 
-test('real local Edge verifies both channels, archive flows and downloaded bytes; altered download fails closed', async () => {
+test('page evidence rejects invalid requests before browser launch', async () => {
+  const options = { channel: 'minsheng', date: '2026-09-29', base: 'http://127.0.0.1', out: 'output/invalid-request.json' };
+  for (const [change, error] of [
+    [{ channel: 'other' }, /CHANNEL_REQUIRED/],
+    [{ date: 'invalid' }, /DATE_REQUIRED/],
+    [{ date: '9999-12-31' }, /EDITION_NOT_PUBLISHED/],
+    [{ out: 'artifacts/operations/forbidden.json' }, /OUTPUT_REJECTED/],
+    [{ out: 'output/../data/forbidden.json' }, /OUTPUT_REJECTED/],
+    [{ base: 'https://example.org' }, /SITE_REJECTED/],
+    [{ base: 'http://springhues.com' }, /SITE_REJECTED/],
+  ]) {
+    await assert.rejects(collectLivePageEvidence({ ...options, ...change }), error);
+  }
+});
+
+test('real local Edge verifies both channels, archive flows and downloaded bytes; altered download fails closed', {
+  skip: process.argv.includes('--node-only') && 'Local Edge integration test',
+}, async () => {
   const root = process.cwd();
   let corruptDownload = false;
   const server = createServer(async (req, res) => {
@@ -48,9 +65,6 @@ test('real local Edge verifies both channels, archive flows and downloaded bytes
       await assert.rejects(readFile(failedOut), { code: 'ENOENT' });
       corruptDownload = false;
     }
-    await assert.rejects(collectLivePageEvidence({ channel: 'minsheng', date: '9999-12-31', base, out: path.join(directory, 'future.json') }), /EDITION_NOT_PUBLISHED/);
-    await assert.rejects(collectLivePageEvidence({ channel: 'minsheng', date: '2026-09-29', base, out: 'artifacts/operations/forbidden.json' }), /OUTPUT_REJECTED/);
-    await assert.rejects(collectLivePageEvidence({ channel: 'minsheng', date: '2026-09-29', base: 'https://example.org', out: path.join(directory, 'other-site.json') }), /SITE_REJECTED/);
   } finally {
     await new Promise(resolve => server.close(resolve));
     for (const file of saved) await unlink(file);

@@ -1,4 +1,5 @@
 const state = { manifest: null, edition: null, activeDate: null };
+const manifestUrl = "../data/minsheng/index.json?source=archive";
 const externalSourceMarker = "（来自于外网）";
 const categoryConfig = {
   domestic: { target: "domesticStories", color: "#d71920" },
@@ -10,7 +11,7 @@ const categoryConfig = {
 const $ = (selector) => document.querySelector(selector);
 const desktopColumns = window.matchMedia("(min-width: 1501px)");
 let alignmentFrame;
-const publishedEditions = () => [...state.manifest.editions]
+const publishedEditions = (manifest = state.manifest) => [...manifest.editions]
   .filter((edition) => new Date(edition.publishAt).getTime() <= Date.now())
   .sort((a, b) => b.date.localeCompare(a.date));
 const cnDate = (iso) => {
@@ -20,7 +21,8 @@ const cnDate = (iso) => {
 
 async function init() {
   try {
-    state.manifest = await fetch("../data/minsheng/index.json?source=archive", { cache: "no-store" }).then((response) => {
+    const checkedAt = Date.now();
+    state.manifest = await fetch(manifestUrl, { cache: "no-store" }).then((response) => {
       if (!response.ok) throw new Error("无法读取民生日报归档");
       return response.json();
     });
@@ -30,35 +32,60 @@ async function init() {
     const requested = new URLSearchParams(location.search).get("date");
     const selected = editions.find((edition) => edition.date === requested) || editions[0];
     if (requested && selected.date !== requested) showToast("该日期尚未发布，已为你打开最新一期", 4200);
-    await loadEdition(selected, false);
-    scheduleRefresh();
+    await loadEdition(selected);
+    if (selected === editions[0] && Date.name === "Date") {
+      import("../site/js/data/daily-refresh.js")
+        .then(({ followLatest }) => followLatest({ date: selected.date, checkedAt, manifestUrl, publishedEditions, loadEdition }))
+        .catch(error => console.warn("日报自动更新不可用", error));
+    }
   } catch (error) {
     showToast(error.message, 6000);
     $("#loading p").textContent = error.message;
   }
 }
 
-async function loadEdition(edition, scroll = true) {
-  $("#loading").classList.remove("hidden");
+async function loadEdition(edition, refreshed, signal) {
+  if (!refreshed) $("#loading").classList.remove("hidden");
   try {
     const dataUrl = new URL(`../${edition.file}`, location.href);
     dataUrl.searchParams.set("edition", edition.date);
-    const brief = await fetch(dataUrl, { cache: "no-store" }).then((response) => {
+    const brief = await fetch(dataUrl, { cache: "no-store", signal }).then((response) => {
       if (!response.ok) throw new Error("这期日报暂时无法读取");
       return response.json();
     });
     if (brief.date !== edition.date) throw new Error("日报日期与归档索引不一致");
+    if (refreshed) {
+      if (document.hidden || $("#archiveDialog").open) return false;
+      state.manifest = refreshed;
+      buildArchive(publishedEditions());
+    }
     state.edition = brief;
     state.activeDate = edition.date;
-    if (scroll && window.SpringhuesUI) await window.SpringhuesUI.update(() => render(brief));
+    if (refreshed && window.SpringhuesUI) await window.SpringhuesUI.update(() => render(brief));
     else render(brief);
     history.replaceState({}, "", `?date=${encodeURIComponent(edition.date)}`);
     $("#archiveDialog").close();
-    if (scroll) window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    if (refreshed) window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    return true;
   } finally {
     $("#loading").classList.add("hidden");
     $("#top").setAttribute("aria-busy", "false");
   }
+}
+
+function externalLink(url, label) {
+  let valid = false;
+  if (typeof url === "string" && url.startsWith("https://")) {
+    try { valid = new URL(url).protocol === "https:"; } catch { /* 保留来源文字 */ }
+  }
+  const node = document.createElement(valid ? "a" : "span");
+  if (valid) {
+    node.href = url;
+    node.target = "_blank";
+    node.rel = "noopener noreferrer";
+  }
+  node.textContent = label;
+  return node;
 }
 
 function render(brief) {
@@ -86,12 +113,7 @@ function render(brief) {
     item.style.setProperty("--story-color", categoryConfig[story.category].color);
     const number = document.createElement("span");
     number.textContent = index + 1;
-    const link = document.createElement("a");
-    link.href = story.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = story.title;
-    item.append(number, link);
+    item.append(number, externalLink(story.url, story.title));
     return item;
   }));
 
@@ -125,6 +147,8 @@ function render(brief) {
 }
 
 function scheduleStoryAlignment() {
+  // 冻结时间的导出页可能直到截图时才收到首帧，必须先完成行高对齐。
+  if (Date.name === "FixedDate") return alignStoryRows();
   cancelAnimationFrame(alignmentFrame);
   alignmentFrame = requestAnimationFrame(alignStoryRows);
 }
@@ -169,35 +193,17 @@ function renderStories(container, stories) {
     heading.className = "story-title";
     const number = textNode("span", "story-number", String(index + 1).padStart(2, "0"));
     const h3 = document.createElement("h3");
-    const link = document.createElement("a");
-    link.href = story.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = story.title;
-    h3.append(link);
+    h3.append(externalLink(story.url, story.title));
     heading.append(number, h3);
     const summary = textNode("p", "story-summary", story.summary);
     const meta = document.createElement("div");
     meta.className = "story-meta";
-    const source = document.createElement("a");
-    source.href = story.url;
-    source.target = "_blank";
-    source.rel = "noopener noreferrer";
-    source.textContent = formatSource(story.source, story.sourceOrigin);
+    const source = externalLink(story.url, formatSource(story.source, story.sourceOrigin));
     meta.append(source, document.createTextNode(story.publishedAt));
     const paperLabel = [story.paper?.journal, story.paper?.doi ? `DOI ${story.paper.doi}` : ""]
       .filter(Boolean)
       .join(" · ");
-    if (paperLabel) {
-      const paper = story.paper.url ? document.createElement("a") : document.createElement("span");
-      if (story.paper.url) {
-        paper.href = story.paper.url;
-        paper.target = "_blank";
-        paper.rel = "noopener noreferrer";
-      }
-      paper.textContent = paperLabel;
-      meta.append(paper);
-    }
+    if (paperLabel) meta.append(externalLink(story.paper.url, paperLabel));
     article.append(heading, summary, meta);
     return article;
   }));
@@ -279,14 +285,6 @@ $("#archiveDialog").addEventListener("click", (event) => { if (event.target === 
 $("#archiveDate").addEventListener("change", (event) => navigateToDate(event.target.value));
 window.addEventListener("resize", scheduleStoryAlignment);
 document.fonts?.ready.then(scheduleStoryAlignment);
-
-function scheduleRefresh() {
-  const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Shanghai" }));
-  const target = new Date(now);
-  target.setHours(11, 0, 5, 0);
-  if (now >= target) target.setDate(target.getDate() + 1);
-  setTimeout(() => location.reload(), Math.min(target - now, 2147483647));
-}
 
 let toastTimer;
 function showToast(message, duration = 3000) {

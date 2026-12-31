@@ -1,9 +1,12 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertGameArchiveConsistency, assertManifestEdition, assertMinshengArchiveConsistency, selectPriorEditions } from "./archive-consistency.mjs";
 import { beijingDate, validateGame } from "./game-lib.mjs";
-import { httpFallbackBase, tlsCertificateCode, sha256, requireEvidence, verifyDeploymentProof, verifyPageEvidence } from "./health-lib.mjs";
+import { httpFallbackBase, tlsCertificateCode, requireEvidence, verifyDeploymentProof, verifyPageEvidence } from "./health-lib.mjs";
+import { parseCliArgs, sha256, validatePng3840 } from "./lib/fs-atomic.mjs";
+import { assertRunLease, guardedMutation, writeJson } from "./lib/lease.mjs";
+import { isOperationDate, operationPaths } from "./lib/operation-context.mjs";
 import { validateMinsheng } from "./minsheng-lib.mjs";
 
 const CHANNELS = {
@@ -26,9 +29,10 @@ const CHANNELS = {
 };
 
 export async function runDailyHealth({ root = process.cwd(), date = beijingDate(), channel, liveBase, fetchImpl = fetch, checkedAt = new Date().toISOString(), targetCommit, pageProbe, deploymentProof, mirror = {} } = {}) {
-  if (channel && !CHANNELS[channel]) throw new Error('Unknown health channel');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid health date');
-  const selected = channel ? [[channel, CHANNELS[channel]]] : Object.entries(CHANNELS);
+  if (channel && !Object.hasOwn(CHANNELS, channel)) throw new Error('Unknown health channel');
+  if (!isOperationDate(date)) throw new Error('Invalid health date');
+  const selected = (channel ? [channel] : Object.keys(CHANNELS))
+    .map(name => [name, { ...CHANNELS[name], channel: name }]);
   const evidence = { targetCommit, pageProbe, deploymentProof };
   const normalizedLiveBase = liveBase?.replace(/\/$/, "");
   const result = {
@@ -47,7 +51,6 @@ export async function runDailyHealth({ root = process.cwd(), date = beijingDate(
   };
 
   for (const [channel, config] of selected) {
-    config.channel = channel;
     const local = await inspectLocalChannel(root, date, config, checkedAt);
     result.local[channel] = local;
     result.channels[channel] = { local };
@@ -97,7 +100,7 @@ async function inspectLocalChannel(root, date, config, checkedAt) {
   const png = await component(async () => {
     const file = path.join(root, config.pngPath(date));
     const buffer = await readFile(file);
-    validatePng(buffer, config.label);
+    validatePng3840(buffer, config.label);
     return { file: config.pngPath(date), bytes: buffer.length, width: buffer.readUInt32BE(16), sha256: sha256(buffer) };
   }, "PNG_MISSING_OR_INVALID");
 
@@ -165,7 +168,7 @@ async function inspectLiveAt(base, date, checkedAt, config, fetchImpl, transport
     const contentType = response.headers.get("content-type") || "";
     if (!contentType.toLowerCase().startsWith("image/png")) throw codedError("PNG_CONTENT_TYPE_INVALID", `PNG Content-Type 无效：${contentType || "缺失"}`);
     const buffer = Buffer.from(await response.arrayBuffer());
-    validatePng(buffer, config.label);
+    validatePng3840(buffer, config.label);
     requireEvidence(local.png.sha256 && sha256(buffer) === local.png.sha256, 'PNG_HASH_MISMATCH', 'Response PNG bytes differ from local public PNG');
     return { url, contentType, bytes: buffer.length, width: buffer.readUInt32BE(16), sha256: sha256(buffer) };
   }, "PNG_MISSING_OR_INVALID");
@@ -218,13 +221,6 @@ function codedError(code, message) {
   return Object.assign(new Error(message), { code });
 }
 
-function validatePng(buffer, label) {
-  if (buffer.length <= 24) throw codedError("PNG_EMPTY", `${label} PNG 文件不能为空`);
-  if (!buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw codedError("PNG_SIGNATURE_INVALID", `${label} 必须是有效 PNG`);
-  const width = buffer.readUInt32BE(16);
-  if (width !== 3840) throw codedError("PNG_WIDTH_INVALID", `${label} PNG 宽度必须为 3840px，当前为 ${width}px`);
-}
-
 function protocolName(base) {
   return new URL(base).protocol.slice(0, -1);
 }
@@ -248,30 +244,32 @@ async function fetchJson(url, fetchImpl) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const dateArg = process.argv.find((arg) => arg.startsWith("--date="));
-  const liveArg = process.argv.find((arg) => arg.startsWith("--live="));
-  const save = process.argv.includes("--save");
-  const channel = process.argv.find(arg => arg.startsWith('--channel='))?.slice(10);
-  const targetCommit = process.argv.find(arg => arg.startsWith('--target-commit='))?.slice(16);
-  const proofFile = process.argv.find(arg => arg.startsWith('--evidence='))?.slice(11);
+  const args = parseCliArgs(process.argv.slice(2), {
+    strings: ['date', 'channel', 'target-commit', 'evidence', 'live', 'run-id'],
+    booleans: ['save']
+  });
+  const { date = beijingDate(), channel, save, evidence: proofFile, 'target-commit': targetCommit, 'run-id': runId } = args;
+  const root = process.cwd();
+  if (save) {
+    if (!runId) throw new Error('--save requires --run-id');
+    await assertRunLease(root, date, { runId });
+  }
   const proofs = proofFile ? await readJson(path.resolve(proofFile)) : {};
-  const date = dateArg?.slice("--date=".length) || beijingDate();
   const result = await runDailyHealth({
-    root: process.cwd(),
+    root,
     date,
     channel,
     targetCommit,
     deploymentProof: proofs.deployment,
     mirror: proofs.mirror,
     pageProbe: proofs.pages ? async ({channel}) => proofs.pages[channel] : undefined,
-    liveBase: liveArg?.slice("--live=".length)
+    liveBase: args.live
   });
   if (save) {
-    const directory = path.resolve(process.cwd(), "artifacts", "operations");
-    const { assertRunLease } = await import('./daily-operations.mjs');
-    await assertRunLease(process.cwd(), date, {runId: process.argv.find(arg => arg.startsWith('--run-id='))?.slice(9)});
-    await mkdir(directory, { recursive: true });
-    await writeFile(path.join(directory, `${date}${channel ? `-${channel}` : ''}-health.json`), `${JSON.stringify(result, null, 2)}\n`, "utf8");
+    // Keep slow probes outside the lock. Check ownership again just before replacing the evidence.
+    const { directory } = operationPaths(root, date);
+    const target = path.join(directory, `${date}${channel ? `-${channel}` : ''}-health.json`);
+    await guardedMutation(root, date, { runId }, () => writeJson(target, result));
   }
   console.log(JSON.stringify(result, null, 2));
   if (!result.healthy) process.exitCode = 1;

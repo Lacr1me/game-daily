@@ -13,15 +13,30 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPlaywright } from './collect-steam-discovery.mjs';
+import { loadPlaywright } from './lib/browser-runtime.mjs';
 import { classifyFamilies } from './color-family.mjs';
 import { TITLE_BAND, SAFE, S_NECK, CROP } from '../site/js/hero/occluders.js';
 import { MORPH_MS, PEAK_SLOPE } from '../site/js/wall/morph.js';
+import { parseWorks } from '../site/js/data/works.js';
+import { carrierFor } from '../site/js/carriers/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => a.slice(2).split('=')));
 const SECTION = args.section || 'all';
 const OUT = path.resolve(args.out || path.join(root, '.agents', 'tasks', 'site-redesign', 'screenshots'));
+const WORKS_FILE = JSON.parse(await fs.readFile(path.join(root, 'site', 'works.json'), 'utf8'));
+const PARSED_WORKS = parseWorks(WORKS_FILE);
+const CAT_BY_ID = new Map(PARSED_WORKS.categories.map(c => [c.id, c]));
+const ALL_COUNT = PARSED_WORKS.works.length;
+const CAT_SLUGS = { all: PARSED_WORKS.works.map(w => w.slug).sort() };
+for (const w of PARSED_WORKS.works) (CAT_SLUGS[w.category] ||= []).push(w.slug);
+for (const k of Object.keys(CAT_SLUGS)) CAT_SLUGS[k].sort();
+const CAT_ORDER = ['all', 'software', 'game', 'web', 'daily'];
+const CAT_COUNTS = CAT_ORDER.map(k => (CAT_SLUGS[k] || []).length);
+const EXPECT_CARRIER = Object.fromEntries(PARSED_WORKS.works.map(w => [w.slug, carrierFor(w, CAT_BY_ID.get(w.category)).type]));
+const ANDROID_WORK = PARSED_WORKS.works.find(w => w.slug === 'simple-download-android') || PARSED_WORKS.works.find(w => carrierFor(w, CAT_BY_ID.get(w.category)).type === 'phone');
+const WINDOWS_WORK = PARSED_WORKS.works.find(w => w.slug === 'simple-download-windows') || PARSED_WORKS.works.find(w => carrierFor(w, CAT_BY_ID.get(w.category)).type === 'window');
+const BROWSER_WORK = PARSED_WORKS.works.find(w => carrierFor(w, CAT_BY_ID.get(w.category)).type === 'browser');
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const GL_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 // 禁用 FLIP：让特性检测认为不支持独立的 translate 属性（core/flip.js 的 canAnimateRects 因此为 false）。
@@ -72,6 +87,8 @@ async function openPage(browser, o = {}) {
     const u = new URL(route.request().url());
     // 本机杀毒软件（卡巴斯基）会向每个页面注入脚本，不是站点请求：拦截并单独记录，不计入外部请求。
     if (/(^|\.)kaspersky-labs\.com$/.test(u.hostname)) { injected.add(u.hostname); return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }); }
+    // 隔离已登记的访客统计，不让本地 UI 回归向生产统计发送访问；其他外部请求仍报错。
+    if (u.href === 'https://gc.zgo.at/count.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
     if (u.protocol.startsWith('http') && u.origin !== BASE) { state.external.push(u.href); return route.abort(); }
     return route.continue();
   });
@@ -143,10 +160,10 @@ async function boot(browser) {
       if (q === 'saved' || q === 'library') { eq(r.cat, 'all'); ok(Math.abs(r.worksTop) < 40, q + ' 应滚到作品墙'); }
       found[q] = r; clean(st); await close(st);
     }
-    const st = await go(await openPage(browser), '/?work=android-sample-note');
+    const st = await go(await openPage(browser), '/?work=' + ANDROID_WORK.slug);
     await st.page.waitForFunction(() => !document.getElementById('detail').hidden, null, { timeout: 10000 });
     const r = await st.page.evaluate(() => ({ search: location.search, title: document.getElementById('detailTitle')?.textContent }));
-    eq(r.search, ''); eq(r.title, '示例·某某便签'); clean(st); await close(st);
+    eq(r.search, ''); eq(r.title, ANDROID_WORK.name); clean(st); await close(st);
     return found;
   });
   await step('boot: 旧分类链接 #cat=android|windows|mod 别名到规范分类，未知值回退 all 并清 hash', async () => {
@@ -191,12 +208,18 @@ async function boot(browser) {
   await step('boot: 键盘走完菜单与命令面板（Tab 圈住、Esc 回焦、Ctrl+K、↑↓/Enter）', async () => {
     const st = await go(await openPage(browser));
     const p = st.page;
+    await p.waitForSelector('#worksWall .slot');
+    const waitWipeDone = async () => {
+      await p.waitForTimeout(80);
+      await p.waitForFunction(() => !document.getAnimations().some(a => a.effect?.target?.closest?.('.wipe')), null, { timeout: 10000 });
+      await p.waitForTimeout(50);
+    };
     await p.focus('#btnMenu'); await p.keyboard.press('Enter');
     await p.waitForFunction(() => !document.getElementById('menu').hidden);
-    await p.waitForTimeout(700);
+    await waitWipeDone();
     for (let i = 0; i < 9; i++) { await p.keyboard.press('Tab'); ok(await p.evaluate(() => document.getElementById('menu').contains(document.activeElement)), 'Tab 应被圈在菜单内'); }
     await p.keyboard.press('Escape');
-    await p.waitForFunction(() => document.getElementById('menu').hidden); await p.waitForTimeout(900);
+    await p.waitForFunction(() => document.getElementById('menu').hidden); await waitWipeDone();
     eq(await p.evaluate(() => document.activeElement.id), 'btnMenu', 'Esc 后焦点应回到菜单按钮');
     await p.keyboard.press('Control+k');
     await p.waitForFunction(() => !document.getElementById('palette').hidden);
@@ -209,10 +232,15 @@ async function boot(browser) {
     for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); ok(await p.evaluate(() => document.getElementById('palette').contains(document.activeElement))); }
     await p.keyboard.press('Escape');
     await p.waitForFunction(() => document.getElementById('palette').hidden);
-    await p.keyboard.press('Control+k'); await p.keyboard.type('zzzzqq');
+    await p.keyboard.press('Control+k');
+    await p.waitForFunction(() => !document.getElementById('palette').hidden);
+    await p.keyboard.type('zzzzqq');
     ok(await p.isVisible('#paletteEmpty'), '空结果应显示“没有匹配项”');
     await p.keyboard.press('Escape');
-    await p.keyboard.press('Control+k'); await p.keyboard.type('便签'); await p.keyboard.press('Enter');
+    await p.waitForFunction(() => document.getElementById('palette').hidden);
+    await p.keyboard.press('Control+k');
+    await p.waitForFunction(() => !document.getElementById('palette').hidden);
+    await p.keyboard.type(ANDROID_WORK.name.slice(0, 4)); await p.keyboard.press('Enter');
     await p.waitForFunction(() => !document.getElementById('detail').hidden, null, { timeout: 8000 });
     clean(st); await close(st);
   });
@@ -402,14 +430,15 @@ async function loader(browser) {
   });
   await mode('reduced-motion', { reduced: true }, 'calm', t => ok(t < 3000, 'calm 应很快：' + t));
   await mode('sessionStorage introSeen', { init: [SKIP_INTRO] }, 'skip', t => ok(t < 3000));
-  await mode('#work= 深链', { url: '/#work=android-sample-note' }, 'skip');
+  await mode('#work= 深链', { url: '/#work=' + ANDROID_WORK.slug }, 'skip');
   await mode('7 天内访问过', { init: [() => localStorage.setItem('springhues.home.introAt', String(Date.now() - 1000))] }, 'short', t => ok(t < 3500, 'short ≈0.9s：' + t));
   await mode('首次访问', {}, 'full', t => ok(t >= 2400 && t <= 3800, 'full 自导航起应在 2.4–3.6s 附近：' + Math.round(t)));
   for (const how of ['按钮', 'Esc', '点击']) {
     await step(`loader: 跳过方式 ${how} 立即结束`, async () => {
       const st = await openPage(browser, { intro: 'full' });
       await st.page.goto(BASE + '/', { waitUntil: 'load' });
-      await st.page.waitForTimeout(500);
+      await st.page.waitForSelector('#loaderWord .lt', { timeout: 10000 });
+      await st.page.waitForTimeout(150);
       const t0 = Date.now();
       if (how === '按钮') await st.page.click('#loaderSkip'); else if (how === 'Esc') await st.page.keyboard.press('Escape'); else await st.page.mouse.click(700, 450);
       await st.page.waitForFunction(() => !document.documentElement.classList.contains('is-loading'), null, { timeout: 5000 });
@@ -446,12 +475,11 @@ async function loader(browser) {
 }
 
 // =============================================================== wall
-const EXPECT_CARRIER = { 'android-sample-note': 'phone', 'android-sample-gallery': 'phone', 'android-sample-timer': 'phone', 'windows-sample-renamer': 'window', 'windows-sample-capture': 'window', 'windows-sample-launcher': 'window', 'daily-game': 'page', 'daily-minsheng': 'page', 'mod-sample-patch': 'shard', 'mod-sample-texture': 'shard', 'web-sample-folio': 'shard', 'web-sample-lab': 'shard', 'game-sample-arcade': 'shard', 'game-sample-proto': 'shard' };
 async function wall(browser) {
-  await step('wall: 14 张卡载体正确，静态列表 hidden，日报卡显示已发布期次', async () => {
+  await step(`wall: ${ALL_COUNT} 张卡载体正确，静态列表 hidden，日报卡显示已发布期次`, async () => {
     const st = await go(await openPage(browser));
     await st.page.waitForSelector('#worksWall .slot');
-    await st.page.waitForFunction(() => document.querySelector('.pg-no')?.textContent.includes('NO.5'), null, { timeout: 8000 });
+    await st.page.waitForFunction(() => /NO\.\d+/.test(document.querySelector('.pg-no')?.textContent || ''), null, { timeout: 8000 });
     const r = await st.page.evaluate(() => ({ cards: Object.fromEntries([...document.querySelectorAll('#worksWall .slot')].map(s => [s.dataset.slug, s.dataset.carrier])), hidden: document.querySelector('ul.static-links').hidden, inDom: !!document.getElementById('gameLink'), href: document.getElementById('gameLink').getAttribute('href'), daily: [...document.querySelectorAll('.slot[data-carrier=page]')].map(s => s.innerText.replace(/\s+/g, ' ').slice(0, 90)) }));
     eq(Object.entries(r.cards).sort(), Object.entries(EXPECT_CARRIER).sort(), '载体映射'); ok(r.hidden && r.inDom && r.href.includes('?date=')); clean(st);
     await st.page.evaluate(() => document.getElementById('works').scrollIntoView());
@@ -459,13 +487,13 @@ async function wall(browser) {
     await st.page.screenshot({ path: await shotPath('wall', 'wall-1440x900') }); await close(st);
     return r.daily;
   });
-  await step('wall: 5 个筛选芯片、顺序与文案、计数 14/6/2/4/2；390px 无页面横向溢出且芯片可滑动', async () => {
+  await step(`wall: 5 个筛选芯片、顺序与文案、计数 ${CAT_COUNTS.join('/')}；390px 无页面横向溢出且芯片可滑动`, async () => {
     let st = await go(await openPage(browser));
     await st.page.waitForSelector('#worksWall .slot');
     const chips = await st.page.evaluate(() => [...document.querySelectorAll('#filters button')].map(b => ({ cat: b.dataset.cat, label: b.firstChild.textContent.trim(), n: +(b.querySelector('small').textContent.match(/\d+/) || [-1])[0], text: b.textContent })));
     eq(chips.map(c => c.cat), ['all', 'software', 'game', 'web', 'daily']);
     eq(chips.map(c => c.label), ['全部资源', '软件工具', '游戏资源', '网页设计', '每日简报']);
-    eq(chips.map(c => c.n), [14, 6, 2, 4, 2]);
+    eq(chips.map(c => c.n), CAT_COUNTS);
     const filtersText = await st.page.evaluate(() => document.getElementById('filters').textContent);
     ok(!/安卓软件|Windows 软件|模组/.test(filtersText), '筛选条不应再出现旧分类文案：' + filtersText);
     const text = await st.page.evaluate(() => [[...document.querySelectorAll('#menu .mi-cn')].map(x => x.textContent), document.getElementById('gameLink').textContent, document.getElementById('civicLink').textContent]);
@@ -487,7 +515,7 @@ async function wall(browser) {
   await step('wall: wall.js 404 → render-basic 渲染，详情 <dialog> 可用，仍改写 ?date=', async () => {
     const st = await go(await openPage(browser, { routes: [['**/site/js/wall/wall.js*', r => r.fulfill({ status: 404, body: 'no' })]] }));
     await st.page.waitForSelector('#worksWall[data-mode=basic] .slot');
-    eq(await st.page.locator('#worksWall .slot').count(), 14);
+    eq(await st.page.locator('#worksWall .slot').count(), ALL_COUNT);
     await st.page.locator('a.card-hit').first().scrollIntoViewIfNeeded();
     await st.page.locator('a.card-hit').first().click();
     await st.page.waitForSelector('dialog.basic-detail[open]');
@@ -517,7 +545,7 @@ async function wall(browser) {
   await step('wall: 载体 hover / focus 点亮与刀光（截图目检）', async () => {
     const st = await go(await openPage(browser));
     await st.page.evaluate(() => document.getElementById('works').scrollIntoView()); await st.page.waitForTimeout(1200);
-    for (const c of ['phone', 'window', 'shard']) {
+    for (const c of ['phone', 'window', 'shard', 'browser']) {
       const loc = st.page.locator(`.slot[data-carrier=${c}] a.card-hit`).first();
       await loc.scrollIntoViewIfNeeded(); await st.page.waitForTimeout(700);
       const box = await loc.boundingBox();
@@ -531,6 +559,11 @@ async function wall(browser) {
 
 // =============================================================== detail
 async function detail(browser) {
+  const waitDetailReady = p => p.waitForFunction(
+    () => !document.getElementById('detail').hidden && document.activeElement?.id === 'detailTitle',
+    null,
+    { timeout: 15000 }
+  );
   await step('detail: 筛选与 #cat= 同步；卡片开合、历史、焦点', async () => {
     const st = await go(await openPage(browser));
     const p = st.page;
@@ -541,33 +574,52 @@ async function detail(browser) {
     eq(await p.evaluate(() => location.hash), '#cat=daily');
     await p.click('#filters [data-cat=software]'); await p.waitForTimeout(1300);
     eq(await p.evaluate(() => location.hash), '#cat=software');
-    eq(await p.evaluate(() => [...document.querySelectorAll('#worksWall .slot')].filter(s => !s.hidden).map(s => s.dataset.slug).sort()), ['android-sample-gallery', 'android-sample-note', 'android-sample-timer', 'windows-sample-capture', 'windows-sample-launcher', 'windows-sample-renamer'], 'software 应含 6 个软件作品');
-    const hit = p.locator('a.card-hit[data-slug=android-sample-gallery]');
-    await hit.click(); await p.waitForFunction(() => !document.getElementById('detail').hidden); await p.waitForTimeout(1100);
-    eq(await p.evaluate(() => [location.hash, history.state?.work]), ['#work=android-sample-gallery', 'android-sample-gallery']);
-    await p.waitForTimeout(900);
+    eq(await p.evaluate(() => [...document.querySelectorAll('#worksWall .slot')].filter(s => !s.hidden).map(s => s.dataset.slug).sort()), CAT_SLUGS.software, `software 应含 ${CAT_SLUGS.software.length} 个软件作品`);
+    const hit = p.locator(`a.card-hit[data-slug=${ANDROID_WORK.slug}]`);
+    await hit.click(); await waitDetailReady(p);
+    eq(await p.evaluate(() => [location.hash, history.state?.work]), ['#work=' + ANDROID_WORK.slug, ANDROID_WORK.slug]);
+    await p.waitForTimeout(200);
     await p.screenshot({ path: await shotPath('detail', 'open-1440x900') });
     await p.keyboard.press('Escape'); await p.waitForFunction(() => document.getElementById('detail').hidden); await p.waitForTimeout(500);
-    eq(await p.evaluate(() => [location.hash, document.activeElement.dataset.slug]), ['#cat=software', 'android-sample-gallery'], 'Esc 后 URL 与焦点应恢复');
-    await hit.click(); await p.waitForFunction(() => !document.getElementById('detail').hidden); await p.waitForTimeout(900);
+    eq(await p.evaluate(() => [location.hash, document.activeElement.dataset.slug]), ['#cat=software', ANDROID_WORK.slug], 'Esc 后 URL 与焦点应恢复');
+    await hit.click(); await waitDetailReady(p);
     await p.goBack(); await p.waitForFunction(() => document.getElementById('detail').hidden); eq(await p.evaluate(() => location.hash), '#cat=software');
-    await hit.click(); await p.waitForFunction(() => !document.getElementById('detail').hidden); await p.waitForTimeout(900);
+    await hit.click(); await waitDetailReady(p);
     await p.click('#detailClose'); await p.waitForFunction(() => document.getElementById('detail').hidden); eq(await p.evaluate(() => location.hash), '#cat=software');
     await p.click('#filters [data-cat=all]'); await p.waitForTimeout(1200);
-    eq(await p.evaluate(() => location.hash), '', 'all 时应清除 hash'); eq(await p.evaluate(() => document.querySelectorAll('#worksWall .slot:not([hidden])').length), 14);
+    eq(await p.evaluate(() => location.hash), '', 'all 时应清除 hash'); eq(await p.evaluate(() => document.querySelectorAll('#worksWall .slot:not([hidden])').length), ALL_COUNT);
     clean(st); await close(st);
   });
-  await step('detail: #work= 深链、无效 slug、占位链接、日报详情', async () => {
-    let st = await go(await openPage(browser), '/#work=windows-sample-capture');
+  await step('detail: #work= 深链、browser 载体宽高比、无效 slug、占位链接、日报详情', async () => {
+    const placeholderRoute = [['**/site/works.json*', async route => {
+      const j = await (await route.fetch()).json();
+      const target = j.works.find(w => w.slug === WINDOWS_WORK.slug);
+      if (target) target.links.push({ kind: 'visit', label: '占位演示', href: '#' });
+      await route.fulfill({ json: j });
+    }]];
+    let st = await go(await openPage(browser, { routes: placeholderRoute }), '/#work=' + WINDOWS_WORK.slug);
     let p = st.page;
     await p.waitForFunction(() => !document.getElementById('detail').hidden, null, { timeout: 10000 });
-    eq(await p.textContent('#detailTitle'), '示例·某某截图工具');
+    eq(await p.textContent('#detailTitle'), WINDOWS_WORK.name);
     const y0 = await p.evaluate(() => scrollY), url0 = p.url();
-    await p.click('#detail a[data-placeholder]', { force: true }); // aria-disabled 链接在 Playwright 看来是 disabled，需强制点击 await p.waitForTimeout(300);
+    await p.click('#detail a[data-placeholder]', { force: true }); // aria-disabled 链接在 Playwright 看来是 disabled，需强制点击
+    await p.waitForTimeout(300);
     eq(p.url(), url0, '占位链接不得改 URL'); eq(await p.evaluate(() => scrollY), y0); ok(await p.isVisible('.toast .t'));
     await p.click('#detailClose'); await p.waitForFunction(() => document.getElementById('detail').hidden);
     eq(await p.evaluate(() => location.hash), '', '深链关闭用 replaceState 清除 hash');
     clean(st); await close(st);
+    if (BROWSER_WORK) {
+      st = await go(await openPage(browser), '/#work=' + BROWSER_WORK.slug); p = st.page;
+      await p.waitForFunction(() => !document.getElementById('detail').hidden, null, { timeout: 10000 });
+      const cardBox = await p.evaluate(() => {
+        const el = document.querySelector('#detail .detail-card');
+        const r = el.getBoundingClientRect();
+        return { carrier: el.dataset.carrier, w: r.width, h: r.height, ratio: r.width / r.height };
+      });
+      eq(cardBox.carrier, 'browser', 'web 作品详情载体应为 browser');
+      ok(cardBox.ratio > 1.5, `browser 详情卡宽高比应为横向（实际 ${cardBox.ratio.toFixed(2)}，${cardBox.w}x${cardBox.h}）`);
+      clean(st); await close(st);
+    }
     st = await go(await openPage(browser), '/#work=nope'); p = st.page;
     await p.waitForSelector('.toast .t', { timeout: 8000 });
     eq(await p.textContent('.toast .t'), '没有找到这个作品'); eq(await p.evaluate(() => location.hash), ''); await close(st);
@@ -582,9 +634,9 @@ async function detail(browser) {
       const st = await go(await openPage(browser, { routes, init }));
       const p = st.page;
       await p.waitForSelector('#worksWall .slot'); await p.waitForTimeout(800);
-      const hit = p.locator('a.card-hit[data-slug=windows-sample-renamer]');
+      const hit = p.locator(`a.card-hit[data-slug=${WINDOWS_WORK.slug}]`);
       await hit.scrollIntoViewIfNeeded(); await hit.click();
-      await p.waitForFunction(() => !document.getElementById('detail').hidden); await p.waitForTimeout(900);
+      await waitDetailReady(p);
       await p.keyboard.press('Escape'); await p.waitForFunction(() => document.getElementById('detail').hidden);
       ok(st.errors.every(e => /404|vendor/i.test(e)), '除 404 外不应有错误：' + st.errors.join('|')); await close(st);
     });
@@ -661,11 +713,11 @@ async function chrome(browser) {
       return rows;
     };
     const soft = (await search('软件工具')).filter(r => r.kind === '作品' && r.hint === '软件工具');
-    eq(soft.length, 6, '“软件工具”应命中 6 个软件作品');
+    eq(soft.length, CAT_SLUGS.software.length, `“软件工具”应命中 ${CAT_SLUGS.software.length} 个软件作品`);
     const daily = (await search('每日简报')).filter(r => r.kind === '作品' && r.hint === '每日简报').map(r => r.title).sort();
     eq(daily, ['民生日报', '游戏日报'], '“每日简报”应命中两个日报作品');
     const android = (await search('android')).filter(r => r.kind === '作品').map(r => r.title).sort();
-    for (const t of ['示例·某某便签', '示例·某某相册', '示例·某某计时器']) ok(android.includes(t), '“android”应命中 ' + t + '：' + android.join('|'));
+    ok(android.includes(ANDROID_WORK.name), '“android”应命中 ' + ANDROID_WORK.name + '：' + android.join('|'));
     clean(st); await close(st);
   });
   await step('chrome: 菜单转场静态帧', async () => {
@@ -738,7 +790,7 @@ async function degrade(browser) {
     ok(await st.page.evaluate(() => document.documentElement.classList.contains('hero-breathe') && !document.documentElement.classList.contains('gl-on')), '无 WebGL 应走静态 + CSS');
     await reach(st, '无 WebGL'); clean(st); await close(st); await nogl.close(); out.noGL = 'ok';
     st = await go(await openPage(browser, { routes: [['**/vendor/**', r => r.fulfill({ status: 404, body: 'no' })]] })); await st.page.waitForSelector('#worksWall .slot'); await st.page.waitForTimeout(1500);
-    eq(await st.page.evaluate(() => document.querySelectorAll('#worksWall .slot').length), 14); await reach(st, '无 Lenis'); eq(st.errors.filter(e => !/404|vendor/i.test(e)), []); await close(st); out.noLenis = 'ok';
+    eq(await st.page.evaluate(() => document.querySelectorAll('#worksWall .slot').length), ALL_COUNT); await reach(st, '无 Lenis'); eq(st.errors.filter(e => !/404|vendor/i.test(e)), []); await close(st); out.noLenis = 'ok';
     st = await go(await openPage(browser, { routes: [['**/site/works.json*', r => r.fulfill({ status: 404, body: 'no' })]] }));
     await st.page.waitForSelector('.wall-fallback'); ok(await st.page.isVisible('#gameLink'), '静态链接仍在'); ok(await st.page.isVisible('.wall-fallback button'), '应有重试按钮');
     await st.page.screenshot({ path: await shotPath('degrade', 'works-json-404') });
@@ -755,11 +807,7 @@ async function degrade(browser) {
 // 按缓动最大斜率换算：|ΔH| ≤ PEAK_SLOPE × 1.15 × Δ × dt / MORPH_MS + 2（任何区间的平均斜率都不超过峰值斜率）。
 const SETTLE_PEAK = 6.25; // 视差结算缓动 cubic-bezier(.16,1,.3,1) 的起点斜率 = y1/x1
 const SETTLE_MS = 420;
-const CHAIN = ['all', 'software', 'web', 'game', 'daily', 'all', 'daily', 'all', 'game', 'web', 'software', 'all']; // 覆盖 14↔6↔2↔4↔2 互切与 2↔14
-const WORKS_FILE = JSON.parse(await fs.readFile(path.join(root, 'site', 'works.json'), 'utf8'));
-const CAT_SLUGS = { all: WORKS_FILE.works.map(w => w.slug).sort() };
-for (const w of WORKS_FILE.works) (CAT_SLUGS[w.category] ||= []).push(w.slug);
-for (const k of Object.keys(CAT_SLUGS)) CAT_SLUGS[k].sort();
+const CHAIN = ['all', 'software', 'web', 'game', 'daily', 'all', 'daily', 'all', 'game', 'web', 'software', 'all']; // 覆盖全部五类互切与 2↔全部
 
 // 页内探针：包一层视差的 resume / refresh，记录调用时刻与当时墙高（只装一次）。
 // 模块路径唯一（无查询串），所以页内 import 到的 app 与站点用的是同一个单例。
@@ -970,7 +1018,7 @@ async function filter(browser) {
       await p.evaluate(() => { window.__probe.refresh = []; });
       await p.evaluate(() => history.back()); await p.waitForTimeout(900);
       const r = await p.evaluate(() => ({ hash: location.hash, op: [...new Set([...document.querySelectorAll('#worksWall .slot:not([hidden])')].map(s => getComputedStyle(s).opacity))], n: document.querySelectorAll('#worksWall .slot:not([hidden])').length, stuck: [...document.querySelectorAll('#worksWall .slot')].filter(s => s.style.opacity === '0').length, h: document.getElementById('worksWall').style.height, refresh: window.__probe.refresh.length }));
-      eq(r.n, 14, 'popstate 回到 all 后应有 14 张可见'); eq(r.op, ['1'], 'popstate 显示出来的卡应不透明'); eq(r.stuck, 0); eq(r.h, ''); eq(r.refresh, 1, 'popstate 即时路径 refresh 次数');
+      eq(r.n, ALL_COUNT, `popstate 回到 all 后应有 ${ALL_COUNT} 张可见`); eq(r.op, ['1'], 'popstate 显示出来的卡应不透明'); eq(r.stuck, 0); eq(r.h, ''); eq(r.refresh, 1, 'popstate 即时路径 refresh 次数');
       clean(st);
       return r;
     } finally { await close(st); }
@@ -1018,6 +1066,183 @@ const rgbOf = s => (s.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
 
 async function pages(browser) {
   const gameDate = await latestDate('data/index.json'), civicDate = await latestDate('data/minsheng/index.json');
+
+  for (const [channel, date] of [['game', gameDate], ['minsheng', civicDate]]) {
+    await step(`pages: 日报跨期 ${channel}，晚发布、日期链接、归档与下载`, async () => {
+      const dir = channel === 'game' ? 'data' : 'data/minsheng';
+      const manifest = JSON.parse(await fs.readFile(path.join(root, dir, 'index.json'), 'utf8'));
+      const [latest, previous, history] = manifest.editions.filter(e => e.date <= date).sort((a, b) => b.date.localeCompare(a.date));
+      const release = Date.parse(latest.publishAt);
+      // 用真实索引和正文模拟发布前后的两个版本，不改动归档文件。
+      let published = false, requests = 0;
+      const st = await openPage(browser, { reduced: true, routes: [
+        [`**/${dir}/index.json*`, route => {
+          requests++;
+          return route.fulfill({ json: {
+            ...manifest, editions: published ? manifest.editions : manifest.editions.filter(e => e.date < date)
+          } });
+        }]
+      ] });
+      const p = st.page;
+      try {
+        await p.clock.install({ time: release - 30000 });
+        // Playwright 的 ClockDate 是可推进的浏览器时钟，走线上入口而非导出分支。
+        await p.addInitScript(() => Object.defineProperty(Date, 'name', { value: 'Date' }));
+        const waitDate = async d => {
+          await p.waitForFunction(value => document.querySelector('#navDate').textContent === value
+            && new URL(location.href).searchParams.get('date') === value
+            && document.querySelector('#downloadPng').href.endsWith('/' + value + '.png')
+            && document.querySelector('.archive-item[aria-current="page"]')?.dataset.date === value,
+            d, { polling: 50, timeout: 4000 }).catch(async error => {
+              throw new Error(`期待 ${d}，当前 ${p.url()}，页头 ${await p.locator('#navDate').textContent()}，${error.message}`);
+            });
+        };
+        const visit = async d => {
+          await p.goto(BASE + '/' + channel + '/' + (d ? '?date=' + d : ''));
+          await waitDate(d || previous.date);
+        };
+        await visit(channel === 'game' ? previous.date : null);
+        const checked = p.waitForResponse(r => r.url().includes('/' + dir + '/index.json'), { timeout: 4000 });
+        await p.clock.fastForward(40000);
+        await checked;
+        await waitDate(previous.date);
+        published = true;
+        // 新索引已到，正文仍是前一期。不能先换日期、链接或归档。
+        await p.route(`**/${latest.file}*`, r => r.fulfill({ json: { date: previous.date } }), { times: 1 });
+        const warned = p.waitForEvent('console', { predicate: m => m.text().includes('暂时无法更新日报'), timeout: 4000 });
+        await p.clock.fastForward(2 * 60000);
+        await warned;
+        await waitDate(previous.date);
+        eq(await p.locator('#archiveDate').getAttribute('max'), previous.date);
+        const hidden = value => p.evaluate(v => {
+          Object.defineProperty(document, 'hidden', { configurable: true, value: v });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }, value);
+        await hidden(true);
+        const before = requests;
+        await p.clock.fastForward(5 * 60000);
+        eq(requests, before, '后台标签页不轮询');
+        await hidden(false);
+        await waitDate(latest.date);
+        eq(await p.locator('#archiveDate').getAttribute('max'), latest.date);
+        await visit(history.date);
+        const pinned = requests;
+        await p.clock.fastForward(86400000);
+        await waitDate(history.date);
+        eq(requests, pinned, '历史期不自动刷新');
+        clean(st);
+      } finally { await close(st); }
+    });
+    await step(`pages: 日报下载就绪 ${channel}——慢请求、失败、恢复、历史日期与真实 PNG 下载`, async () => {
+      let releaseIndex, releaseBrief;
+      const indexGate = new Promise(resolve => { releaseIndex = resolve; });
+      const briefGate = new Promise(resolve => { releaseBrief = resolve; });
+      const dataPath = channel === 'game' ? '/data/' : '/data/minsheng/';
+      const manifest = JSON.parse(await fs.readFile(path.join(root, dataPath, 'index.json'), 'utf8'));
+      const previous = manifest.editions.filter(e => e.date !== date && Date.parse(e.publishAt) <= Date.now()).sort((a, b) => b.date.localeCompare(a.date))[0];
+      let failIndex = false, failBrief = false;
+      const st = await openPage(browser, { reduced: true,
+        ...(channel === 'minsheng' ? { viewport: { width: 390, height: 844 }, touch: true } : {}),
+        routes: [
+        // 即使异步外壳未启动，head 中的守卫也必须先保护下载链接。
+        ['**/site/js/shell/shell.js*', r => r.fulfill({ contentType: 'text/javascript', body: '' })],
+        ['**/data/embedded.js*', r => r.fulfill({ contentType: 'text/javascript', body: '' })],
+        [`**${dataPath}index.json*`, async r => {
+          await indexGate;
+          if (failIndex) await r.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
+          else await r.continue();
+        }],
+        [new RegExp(`${dataPath}\\d{4}-\\d{2}-\\d{2}\\.json(?:\\?|$)`), async r => {
+          await briefGate;
+          if (failBrief) await r.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
+          else await r.continue();
+        }]
+      ] });
+      const p = st.page, downloads = [], pngRequests = [];
+      p.on('download', d => downloads.push(d.url()));
+      p.on('request', r => { if (/\/downloads\/.*\.png/.test(r.url())) pngRequests.push(r.url()); });
+      const read = () => p.locator('#downloadPng').evaluate(a => ({
+        href: a.getAttribute('href'), url: a.href, filename: a.getAttribute('download'),
+        disabled: a.getAttribute('aria-disabled'), text: a.textContent
+      }));
+      const pending = async phase => {
+        const a = await read();
+        eq(a.href, null, `${channel} ${phase} 不得暴露旧 href`);
+        eq(a.filename, null, `${channel} ${phase} 不得提供旧 download`);
+        eq(a.disabled, 'true', `${channel} ${phase} 应明确禁用`);
+        const cancelled = await p.locator('#downloadPng span').evaluate(span => {
+          const events = [
+            new MouseEvent('click', { bubbles: true, cancelable: true }),
+            new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }),
+            new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }),
+            new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' })
+          ];
+          return events.map(event => !span.dispatchEvent(event));
+        });
+        eq(cancelled, [true, true, true, true], `${channel} ${phase} 鼠标 / 修饰键 / 中键 / Enter 都应被拦截`);
+        eq(downloads, [], `${channel} ${phase} 不能触发下载`);
+        eq(pngRequests, [], `${channel} ${phase} 不能请求旧 PNG`);
+      };
+      const ready = async expected => {
+        await p.waitForFunction(expected => document.querySelector('#navDate')?.textContent === expected, expected);
+        const a = await read();
+        ok(a.disabled !== 'true', `${channel} 加载完成必须恢复下载`);
+        eq(new URL(a.url).pathname, `/downloads/${channel}/${expected}.png`, '下载路径必须与显示日期一致');
+        ok(a.filename?.startsWith(expected), '下载文件名必须与显示日期一致');
+        eq(a.text.replace(/\s/g, ''), '下载当天PNG原图3840px·PNG', '恢复原按钮文案');
+      };
+      try {
+        await p.goto(BASE + `/${channel}/?date=2099-01-01`, { waitUntil: 'domcontentloaded' });
+        await pending('索引未返回');
+        if (channel === 'game') await p.locator('.download-section').screenshot({ path: await shotPath('pages', 'download-pending') });
+        releaseIndex();
+        await p.waitForResponse(r => new URL(r.url()).pathname === dataPath + 'index.json');
+        await pending('正文未返回');
+        failBrief = true;
+        releaseBrief();
+        await p.waitForFunction(() => /暂时无法读取/.test(document.querySelector('#toast')?.textContent || ''));
+        await pending('正文请求失败');
+
+        failBrief = false;
+        await p.reload({ waitUntil: 'domcontentloaded' });
+        await ready(date); // 未来日期仍使用应用原有的最新已发布期回退。
+        const [download] = await Promise.all([
+          p.waitForEvent('download'),
+          p.locator('#downloadPng').click()
+        ]);
+        eq(await download.failure(), null, `${channel} 当前 PNG 应能实际下载`);
+        eq(new URL(download.url()).pathname, `/downloads/${channel}/${date}.png`, '实际下载 URL');
+        const png = await fs.readFile(await download.path());
+        eq(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', '响应必须是真实 PNG');
+        eq(png.readUInt32BE(16), 3840, '公开原图宽度');
+        if (channel === 'game') await p.locator('.download-section').screenshot({ path: await shotPath('pages', 'download-ready') });
+        if (previous) {
+          await p.locator('.archive-trigger').click();
+          await p.locator(`#archiveList [data-date="${previous.date}"]`).click();
+          await ready(previous.date);
+        }
+        downloads.length = 0; pngRequests.length = 0;
+        failIndex = true;
+        await p.reload({ waitUntil: 'domcontentloaded' });
+        await p.waitForFunction(() => /无法读取.*归档/.test(document.querySelector('#toast')?.textContent || ''));
+        await pending('索引请求失败');
+        if (channel === 'game') {
+          // 游戏页已有内嵌归档回退，网络失败后仍允许下载实际渲染的那一期。
+          await p.unroute('**/data/embedded.js*');
+          failBrief = true;
+          await p.reload({ waitUntil: 'domcontentloaded' });
+          await ready(previous?.date || date);
+        }
+        eq(st.external, [], '不应新增外部请求');
+        ok(st.errors.every(error => /503/.test(error)), `仅允许测试注入的 503：${st.errors.join('|')}`);
+        ok(!pngRequests.some(url => url.includes('2026-08-24')), '全程不得请求初始旧图');
+        return { date, previous: previous?.date, actualPngWidth: png.readUInt32BE(16), prevented: 'index / brief pending / failures', embeddedFallback: channel === 'game' };
+      } finally {
+        releaseIndex(); releaseBrief();
+        await close(st);
+      }
+    });
+  }
 
   await step('pages: 四页都有页首与页脚；旧侧栏隐藏；页脚五个目标；整页无 admin 链接；无报错 / 404 / 外部请求', async () => {
     const out = {};

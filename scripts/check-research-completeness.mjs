@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { assertGameDealCoverage, assertResearchComplete, researchCompleteness } from "./daily-operations.mjs";
-import { beijingDate } from "./game-lib.mjs";
+import { beijingDate } from "./lib/time.mjs";
 
 const args = Object.fromEntries(process.argv.slice(2).filter((arg) => arg.startsWith("--")).map((arg) => {
   const index = arg.indexOf("=");

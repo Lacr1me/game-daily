@@ -1,17 +1,17 @@
 # 双频道日报运行手册
 
-本手册是 Springhues 日报运行流程的唯一详细来源，适用于游戏制作、民生制作、发布与补跑三个现有任务。项目 AGENTS 负责路由与核心约束；模板技能负责内容标准和渲染契约；提示词只说明角色、入口、阶段目标及必要限制。脚本能力以实际实现为准，不能通过文档虚构接口。
+本手册是 Springhues 日报运行流程的唯一详细来源，适用于游戏制作、民生制作、发布与补跑。项目 AGENTS 负责路由与核心约束，模板技能负责内容标准和渲染契约，提示词只说明角色、入口、阶段目标及必要限制。脚本能力以实际实现为准。
 
 ## 不可变约束
 
 - 时区固定 `Asia/Shanghai`，`publishAt` 固定当天 11:00；11:00 前禁止调用发布脚本。
-- 现有调度不变：游戏每天 05:00—10:00 每小时整点；民生每天 05:30—10:30 每小时半点；发布补跑每天 11:01、11:31。三个任务继续为本地项目的独立 cron 运行，模型、推理强度、项目、状态、通知策略不由本手册改动。
+- 2026-10-18 日报交接给 Kiro，三个 Codex 本地计划均为 `PAUSED`。原计划为游戏 05:00—10:00 每小时整点、民生 05:30—10:30 每小时半点、发布补跑 11:01 和 11:31。下文轮次时间供接力参考，Kiro 的实际调度与生产结果由接管方核验。详见[交接记录](KIRO-DAILY-HANDOFF.md)。
 - 每次计划运行是新任务，不回到旧聊天；同日接力读取仓库结构化状态。禁止用 heartbeat 替代或新增定时任务绕过本轮边界。
 - 禁止 OpenAI Platform API、`OPENAI_API_KEY`、`api.openai.com` 和任何付费模型 API；每日研究优先使用当前 Codex 任务自带网页检索，不调用 ImageGen 绘制正文。2026-09-27用户明确允许 Steam 官方页的本地只读浏览器备用抓取；2026-10-19 用户进一步授权：网页检索工具整体不可用时，可用只读 `curl` 读取 `config/daily-sources.json` 已登记的来源页面，规则见“网页检索与备用取回”。
 - 保留模板的数量、国内来源优先级、时效、逐项证据、所有合格 Steam 项及最近七期去重规则。不得复制上一期、伪造日期、来源或证据。
 - 保留用户未提交和无关改动、已就绪/已发布成果、冻结清单、账本和审计快照。同日写入须持租约且幂等；检查失败禁止发布受影响频道，但不禁止诊断和范围内修复。
 - 日报提交推送授权不包含外部日志等其他载荷。外发须已有对应授权并遵守环境审批；不暴露凭据、不自行变更云服务或安全配置。
-- 定时任务依赖开机、网络与 Codex 桌面应用运行；关机、休眠或应用退出造成的缺口只能在恢复后按实际状态接续。
+- 原 Codex 本地计划依赖开机、网络与桌面应用。遇到执行中断，恢复后按实际状态接续，未经明确授权不得重新启用计划。
 
 ## 网页检索与备用取回
 
@@ -108,7 +108,7 @@ checkpoint 校验 stage/status/runStatus 枚举，不新增 waiting、blocked、
 
 ## 计划运行聊天自动归档
 
-用户于 2026-10-05 要求已完成的计划自动归档。本规则适用于现有游戏制作、民生制作、双频道发布与补跑三个计划产生的运行聊天；定时计划继续保持 ACTIVE，原调度、模型、推理强度和通知策略保持不变。
+用户于 2026-10-05 要求已完成的计划自动归档。以下规则仅适用于原三个 Codex 计划产生的运行聊天，不适用于手工维护会话或 Kiro。计划暂停期间不得为归档操作重启计划。
 
 仅当本轮目标已经核验完成、运行结果已落盘、当前 run 正常结束且自己持有的租约已释放，并且没有需要人工处理的待办时，才自动归档。制作轮要求本频道有效 ready，或已发布成果核验通过；发布补跑轮要求本轮授权范围内的频道满足“发送成功判定”。仅有 run.status=complete、本地 published 或检查点，不构成目标完成。
 
@@ -209,7 +209,7 @@ Steam 研究摘要会独立检查冻结集合中的每项决定、有效候选�
 - `artifacts/operations/YYYY-MM-DD-1101-source-audit.json`
 - `artifacts/operations/YYYY-MM-DD-1131-source-audit.json`
 
-然后运行 `node scripts/merge-source-audits.mjs --date=YYYY-MM-DD` 生成发布脚本使用的 `YYYY-MM-DD-source-audit.json`。后一次任务不得直接覆盖前一次快照。
+持有同日租约时运行 `node scripts/merge-source-audits.mjs --date=YYYY-MM-DD --run-id=ID`，由脚本在写锁内生成发布使用的 `YYYY-MM-DD-source-audit.json`。后一次任务不得直接覆盖前一次快照。
 
 每条 `accepted` 记录必须通过 `--candidates` 写去重候选ID。游戏整合包和Mod只有在候选数量分别达到10和6，且每个候选的热度证据或版本/加载器/日期均已逐项核验后，才能在最终一条或多条记录上使用 `--evidence-complete=true`。仅写 `availableCount`、来源终态或候选名称清单不能通过门禁。
 
@@ -258,7 +258,9 @@ Steam 研究摘要会独立检查冻结集合中的每项决定、有效候选�
 
 1. 发布轮读现有健康结果以定位问题，但旧检查不能证明本轮线上状态；需要确认时运行：
 
-   `node scripts/check-daily-health.mjs --date=YYYY-MM-DD --channel=game --live=https://springhues.com --target-commit=<40位SHA> --evidence=<已采集证明JSON> --save`
+   `node scripts/check-daily-health.mjs --date=YYYY-MM-DD --channel=game --live=https://springhues.com --target-commit=<40位SHA> --evidence=<已采集证明JSON> --save --run-id=ID`
+
+   保存健康结果时，`ID` 必须与同日有效租约的持有人一致。只读复核省略 `--save` 和 `--run-id`。
 
    保存须持租约。民生用 channel=minsheng；省略 channel 保留双频道检查。单频道保存 `YYYY-MM-DD-game-health.json` 或 `-minsheng-health.json`，双频道保留 `YYYY-MM-DD-health.json`，不覆盖另一频道证明。读取顶层和各频道 local/live 的 content/png/reachability/page/deployment；CONTENT_MISSING 不阻止另一 ready 频道继续。
 
@@ -269,7 +271,7 @@ Steam 研究摘要会独立检查冻结集合中的每项决定、有效候选�
    浏览器证明统一用项目入口 `node scripts/collect-live-page-evidence.mjs --channel=minsheng --date=YYYY-MM-DD --out=output/health/YYYY-MM-DD-HHMM-minsheng-pages.json`（游戏替换 channel）。直接调用随 Codex 捆绑的 Playwright 库和全新无个人 Cookie 的 Edge，避免 Playwright CLI 在 AppData 建 daemon 的 `EPERM`。脚本只对本站执行 GET/HEAD，实测目标期、最新入口、历史期与日期选择器、无效/未来日期回退、门户和实际下载 PNG 字节/3840px；失败不生成通过证明，也不覆盖已有证明。浏览器网络受沙箱限制时，同一只读采集命令通过环境审批重试，不放宽文件权限。输出的 `pages` 与另行核验的真实 Pages API `deployment` 合并后才可传给健康检查；页面采集通过不等于部署成功。健康检查与只读 API 采集使用 Node 支持的 `--use-env-proxy` 继承已有代理，不改系统配置。
 
    `git ls-remote`、fetch 或 push 遇到 `schannel: AcquireCredentialsHandle ... SEC_E_NO_CREDENTIALS` 时，先用 `git -c http.sslBackend=openssl ls-remote origin main` 对照核验。该命令能成功时，后续本次远端操作沿用 `git -c http.sslBackend=openssl ...`；仍须核对仓库、确切 SHA、授权文件集合并非强制推送。这个错误不能直接认定为 GitHub 登录失效；不关闭证书校验、不改全局 Git 配置、不输出凭据，仍遵守环境审批。
-2. 先处理已 ready、尚未发布的频道：独立复核本频道完整性、正文、归档、覆盖（游戏）、readiness 和时间门禁，11:00 后调用 `node scripts/publish-minsheng.mjs --run-id=HHMM` 或 `node scripts/publish-brief.mjs --run-id=HHMM`。新发布入口要求显式 run-id；状态通过 B 的 updatePublicationState 接口写入。一个频道失败不阻止另一满足门禁的频道；不以双频道完整性作为单频道前置条件。
+2. 先处理已 ready、尚未发布的频道：独立复核本频道完整性、正文、归档、覆盖（游戏）、readiness 和时间门禁，11:00 后调用 `node scripts/publish-minsheng.mjs --run-id=HHMM` 或 `node scripts/publish-brief.mjs --run-id=HHMM`。只读发布预检使用 `node scripts/daily-preflight.mjs --date=YYYY-MM-DD --channel=game --require-ready=true`（民生换 `minsheng`）。两个 publish 入口均执行真实事务，只接受 `--run-id=ID` 和可选 `--date=YYYY-MM-DD`，`--dry-run`、`--help` 等不支持的参数在进入事务前报错。状态通过 B 的 updatePublicationState 接口写入。一个频道失败不阻止另一满足门禁的频道；不以双频道完整性作为单频道前置条件。
 3. 候选合法但未ready：补本频道渲染、公开PNG、预检和mark-ready，然后发布。研究仍缺：仅补真实缺口和证据，沿用当天账本、审计快照与冻结Steam appId；研究齐全后立即生成候选，依次推进至健康，不因租约到期或未配置的25分钟预算停工。
 4. 已正式归档：先核验当日索引/正文/公开 PNG，禁止重复发布。只有本地正式文件有效、线上部署失败时，仅检查已有目标提交、推送是否到达和 Pages 执行状态，修复部署并复核线上；不重搜、不重生成 JSON/PNG、不重跑发布脚本。已有部署还在运行时等待有界进展，不能反复触发。重试同一部署需已有授权，涉及额外配置/代码的修复按范围判断。
 5. 新归档后按“正式发布验证链”重建、测试和构建验证；仅提交本次发布涉及的文件，确认无无关已暂存内容，再按已有授权推送 origin/main。等待目标提交的 Pages 工作流成功并运行新鲜线上健康检查。另一频道仍显示上一期可正常构建部署；全局健康尚不通过时仅报告已成功频道。
@@ -284,8 +286,8 @@ Steam 研究摘要会独立检查冻结集合中的每项决定、有效候选�
 
 归档保留窗口：每个频道只保留最近 7 期（取该频道索引按日期倒序的前 7 个日期，不假设日期连续），旧期次由 `scripts/prune-archive.mjs` 移除；被移除内容仍在 git 历史里，可从历史恢复，不重写历史。移除范围为旧期次的索引条目、正文 JSON、公开 PNG，以及游戏频道只被旧期次引用的受跟踪配图；仍被保留期次、其它页面或 `data/.pending` 草稿引用的配图一律保留，无法判断的保留并列出，未跟踪文件绝不处理。
 
-- 预览：`node scripts/prune-archive.mjs`（默认 dry-run，可加 `--keep=7`、`--channel=game|minsheng|both`）。执行：加 `--apply`，用 `git rm` 删除受跟踪文件（进暂存区）、过滤索引条目，并自动重跑 `build-embedded.mjs`。重复运行无副作用；索引与文件不一致会逐条提示。
-- 操作规则：每次发布成功后运行 `node scripts/prune-archive.mjs --apply` 并随该期提交。顺序：发布事务完成并通过正式发布验证链后、提交前运行；清理后重跑 `build-embedded.mjs`（脚本已自动执行）、`test-site.mjs`、`build-site.mjs`、`verify-build.mjs`，确认暂存区只含本次发布文件与清理产生的删除，再一起提交。清理在发布事务之外执行，因此发布失败、事务恢复或 `revert-uncommitted-publish` 之前不要运行。
+- 先运行 `node scripts/prune-archive.mjs --channel=game` 核对预览，再用 `node scripts/prune-archive.mjs --channel=game --apply` 执行。民生两步均改用 `--channel=minsheng`。只有两个频道均已完成发布事务、通过验证且均在本次授权内时，才在两步显式使用 `--channel=both`。 无参数默认预览两频道。执行使用 `git rm` 暂存删除并过滤本频道索引，只有游戏正文或索引发生变化才重建 embedded。仅凭文件名前缀推断的配图会列出并保留。
+- 在本频道发布事务完成、正式验证通过后且提交前裁剪。对照预览核对删除、目标索引和受保护文件，再检查工作树与暂存区。清理后按正式发布验证链复查变动，已有产物或共享工作区在使用时，从包含待验改动的隔离工作树构建。发布失败、事务恢复或撤回前禁止裁剪。
 - 不自动接入发布脚本：发布事务的日志记录索引前后哈希，恢复路径只接受这两个哈希，事务外改写索引会让同日重跑或恢复报 `PUBLISH_CONFLICT`；`embedded.js` 也在事务内写入，且清理会删除大量受跟踪文件，属于需要人工核对暂存区的提交范围决定。因此保持独立命令与本条操作规则。
 - `check-daily-backlog.mjs` 把早于频道最早在档期次的日期视为已按窗口移除，不当作历史缺口；窗口内的缺口照常报告。
 
@@ -299,7 +301,7 @@ Steam 研究摘要会独立检查冻结集合中的每项决定、有效候选�
 
 采集范例为 `output/playwright/release-fe0400a-recovery/collect-live.mjs`，加载完成后的民生截图范例为同目录 `capture-loaded.mjs`。后续参考时必须使用当日日期、实际部署 SHA 与新的输出目录，并重新从真实 GitHub API、浏览器和 HTTP 获取数据；不得复用范例硬编码的 09-11 目标或旧截图。民生加载遮罩通过 `opacity: 0` 和 `pointer-events: none` 隐藏，页面可用性检查应核对此真实机制。
 
-保持现有三个 cron 的时间、模型、推理强度、项目与失败通知策略；11:31 在原发布任务内复查并恢复，不额外创建 heartbeat。正常生产继续按下列发送成功判定收尾。电脑开机、联网且 Codex 桌面应用运行仍是本地调度前提；不能据一次手动修复声称后续无人值守已全部验收。
+交接后，原三个 Codex 计划继续暂停，保留配置，不额外创建 heartbeat。正常生产继续按下列发送成功判定收尾。单次手工恢复不能证明无人值守运行已通过验收。
 
 ## 发送成功判定
 
@@ -323,11 +325,13 @@ Steam 研究摘要会独立检查冻结集合中的每项决定、有效候选�
 | 只读审计 | 核对相关文件/接口/结构化证据，报告已确认与未验证 | 不 init/reconcile，不写账本/候选；不为审计触发检索、渲染、构建或发布；status/完整性诊断可只读按需运行 |
 | 文档、技能说明、提示词修改 | 差异/引用/命令字段检查，验收情景走查，git diff --check；技能 frontmatter 验证；自动化用工具更新并 view 读回，核对其余配置未变 | 不生成日报，不运行站点测试/构建/渲染来“验证文字”，不触发任务；仅提交获准项目文档 |
 | 单频道正文制作/候选修复 | 本频道完整性诊断转硬门禁、正文校验、七期归档检查、游戏覆盖或民生审计、统一渲染、3840px 原图检查、公开哈希与 mark-ready | 只处理该频道；没有完整候选时可先诊断，不能以预检通过替代成品检查 |
-| 单频道视觉修改 | 下述代码基础链 + 该频道渲染器、3840px 元数据/原图检查及桌面/移动快照比较 | 使用已核验输入，不因此检索当天新闻或制作另一频道；既有 ready 产物受影响时须重新证明 |
-| 共享代码/样式/流程脚本修改 | 代码基础链 + 按模块追加测试；共享视觉/渲染行为影响双频道时两份统一渲染及原图检查 | 普通非视觉共享改动不强制浏览器/PNG；保护历史和另一频道产物 |
+| 单频道视觉修改 | 受影响页面与样式检查 + 该频道渲染器、3840px 元数据/原图检查及桌面/移动快照比较 | 使用已核验输入，不因此检索当天新闻或制作另一频道；既有 ready 产物受影响时须重新证明 |
+| 共享代码/样式/流程脚本修改 | 按受影响模块选择测试，多模块改动使用下述代码基础链；共享视觉/渲染行为影响双频道时两份统一渲染及原图检查 | 普通非视觉共享改动不强制浏览器/PNG；保护历史和另一频道产物 |
 | 正式发布/部署恢复 | 发布频道全部内容与 readiness 门禁 + 正式发布验证链 + Pages 目标提交 + 新鲜线上健康与发送成功判定 | 缺另一频道当日内容不是该频道前置失败；仅部署故障复用已通过且未变化的内容/产物证明 |
 
-代码基础链（普通代码修改，含单频道视觉修改）：
+局部改动按实际路径选取相关脚本或隔离夹具并记录结果。样式检查传入实际改动的 HTML/CSS 路径，跨文件 token 或检查器变更运行全范围样式检查。涉及日报页或共享外壳时，依[导出依赖与一致性判定](shard-style.md#11-日报页特别约束摘要)选择频道。
+
+影响多模块的代码基础链（正式发布使用下方完整链）：
 
 ```powershell
 node scripts/test-site.mjs
@@ -340,7 +344,7 @@ node scripts/verify-build.mjs
 
 历史接力与 Steam 研究覆盖改动追加 `node scripts/test-daily-backlog.mjs`、`node scripts/test-steam-research-coverage.mjs`；只读历史查询使用 `node scripts/check-daily-backlog.mjs`，已有完整归档仍由健康检查验证真实 JSON/PNG 和页面。
 
-状态/证据改动追加 `node scripts/test-state-evidence.mjs`、`node scripts/test-daily-preflight.mjs`；C 发布/健康集成按其报告运行发布恢复、完整预检集成、健康证据及七期测试。所有 B 测试默认保留明确命名的隔离夹具。构建脚本仍含清理语句；本轮仅在 dist 与源 data/.pending 均不存在的新鲜隔离根运行，不借 Node/Python 绕过批量删除边界；已有产物需保留，另建隔离根验证。
+状态/证据改动追加 `node scripts/test-state-evidence.mjs`、`node scripts/test-daily-preflight.mjs`；C 发布/健康集成按其报告运行发布恢复、完整预检集成、健康证据及七期测试。所有 B 测试默认保留明确命名的隔离夹具。`build-site.mjs` 先递归清空当前构建根的 `dist/`，过滤候选时删除的是 `dist/data/.pending`。保留已有 dist 或遇共享工作区时，在无既有 dist 的隔离工作树中纳入本次待验改动，再构建和运行 verify-build。
 
 页面采集入口改动追加 `node --test scripts/test-collect-live-page-evidence.mjs`；Steam 备用采集入口改动追加 `node --test scripts/test-collect-steam-discovery.mjs scripts/test-collect-steam-product.mjs`。浏览器回归使用本机隔离服务器，真实生产网络与环境审批另行实测。
 游戏导出布局改动追加 `node scripts/test-game-deal-export.mjs --html=<本次统一渲染生成的游戏HTML绝对路径>`，核验桌面和移动端成图前六条完整可见、网页保留全部优惠。随后重新运行统一渲染器并检查实际 3840px PNG，不能以 DOM 边界检查替代原图验收。
@@ -363,10 +367,7 @@ node scripts/archive-consistency.mjs game data/.pending/YYYY-MM-DD.json
 
 ```powershell
 node scripts/build-embedded.mjs
-node scripts/test-daily-operations.mjs
-node scripts/test-site.mjs
-node scripts/test-messages.mjs
-node scripts/test-admin-logs.mjs
+node scripts/test-all.mjs
 node scripts/build-site.mjs
 node scripts/verify-build.mjs
 git diff --check
@@ -403,5 +404,6 @@ git diff --check
 
 - artifacts/operations 是接力和证明的一部分，自动清理不得删除当前日期或尚未完成运行的内容。维护不自动触发。
 - 验证范围只按上表选择；`scripts/perf-check.ps1 -RunChecks` 仅为显式性能任务的基准工具，不能代替应有的 verify-build。
-- `powershell -NoProfile -File scripts/local-maintenance.ps1 -MinimumAgeDays 14` 默认预览；只有明确授权并显式加 -Archive 才可复制、逐文件核验并移出。旧 operation 渲染归档另需 -ArchiveOperationRenders，运行状态 JSON 始终保留。
+- `pwsh -NoProfile -File scripts/local-maintenance.ps1 -MinimumAgeDays 14` 默认预览。明确授权后加 `-Archive` 才会复制、逐文件核验并移出。维护只记录本地日志，外发需另行授权并按上文的日志同步命令单独执行。
+- 旧 operation 渲染归档另需 `-ArchiveOperationRenders`。保留两个频道七期索引中最早日期起的全部日期（含断档），所有日期的 JSON、JSONL 证明永久保留。窗口外只归档双频道已发布、末次运行完成且无租约、无写锁的旧渲染文件。索引或状态无法核实时原位保留。
 - 维护不得添加杀毒排除，不处理 .git、downloads、data/.pending 或 operations 内非渲染状态文件。

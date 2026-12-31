@@ -24,6 +24,16 @@ assert(!sanitized.includes("abc"));
 assert(!sanitized.includes("admin@example.com"));
 assert(!sanitized.includes("192.168.1.9"));
 assert(!sanitized.includes("Bearer xyz"));
+for (const credential of ["eyJmock.payload.signature", "sb_secret_mock-value", "ghp_mock", "github_pat_mock_value"]) {
+  assert.equal(sanitizeText("日志 " + credential + "。"), "日志 [凭据已清理]。");
+  assert.deepEqual(sanitizeMetadata({ warnings: [credential] }), { warnings: ["[凭据已清理]"] });
+}
+for (const ip of ["2001:db8::2", "fe80::1%eth0", "::ffff:192.0.2.8", "::1", "2001:db8:0:1:2:3:4:5"]) {
+  assert.equal(sanitizeText(ip), "[IP已清理]");
+  assert.equal(sanitizeText("IP:" + ip), "IP:[IP已清理]");
+}
+assert.equal(sanitizeText("[2001:db8::2]:443"), "[[IP已清理]]:443");
+assert.equal(sanitizeText("2026-08-25T23:50:00+08:00"), "2026-08-25T23:50:00+08:00");
 
 const metadata = sanitizeMetadata({
   date: "2026-08-25",
@@ -71,6 +81,38 @@ const health = operationToLog("2026-08-25-health.json", {
 assert.equal(health.status, "success");
 assert.equal(health.source, "health_check");
 assert.deepEqual(health.metadata.channels, { game: {}, minsheng: {} });
+assert.equal(health.title, "双频道健康检查");
+assert(!health.summary.includes("线上检查通过"));
+const localHealth = operationToLog("2026-08-25-health.json", {
+  scope: ["minsheng"], healthy: true, onlineVerified: false, localArchived: true
+});
+assert.equal(localHealth.title, "民生日报健康检查");
+assert.equal(localHealth.metadata.channel, "minsheng");
+assert(localHealth.summary.includes("线上状态未核验"));
+const liveHealth = operationToLog("2026-08-25-game-health.json", {
+  healthy: true, degraded: true, onlineVerified: true
+});
+assert.equal(liveHealth.title, "游戏日报健康检查");
+assert.equal(liveHealth.status, "warning");
+assert(liveHealth.summary.includes("本地与线上检查通过"));
+
+const journalName = "2026-08-25-minsheng-publish-transaction.json";
+const journal = {
+  identity: { channel: "minsheng", date: "2026-08-25", candidateSha256: "private" },
+  createdAt: "2026-08-25T03:00:00.000Z", manifestBefore: { secret: "private" }, step: "prepared"
+};
+const prepared = operationToLog(journalName, journal);
+assert.equal(prepared.status, "warning");
+assert.equal(prepared.occurredAt, journal.createdAt);
+assert.equal(prepared.metadata.channel, "minsheng");
+assert(!JSON.stringify(prepared).includes("private"));
+const updatedAt = "2026-08-25T03:01:00.000Z";
+const completed = operationToLog(journalName, { ...journal, step: "complete", updatedAt });
+assert.equal(completed.source, "publish_transaction");
+assert.equal(completed.status, "success");
+assert.equal(completed.occurredAt, updatedAt);
+assert(completed.summary.includes("本地发布事务已完成"));
+assert.equal(operationToLog(journalName, { ...journal, status: "failed" }).status, "failure");
 
 const failedHealth = operationToLog("2026-08-25-health.json", {
   date: "2026-08-25", checkedAt: "2026-08-25T03:30:00Z", healthy: false, reasonCodes: ["DEPLOYMENT_FAILED"]
@@ -143,6 +185,14 @@ try {
   assert.equal(noChanges.title, "2026-08-24｜网站日志");
   assert.equal(noChanges.summary, "• 当天无修改");
   assert.equal(noChanges.sourceKey, "website_change:2026-08-24");
+  for (const directory of ["site", "works", "updates", "vendor"]) {
+    await mkdir(path.join(gitFixture, directory));
+    await writeFile(path.join(gitFixture, directory, "测试.js"), "// fixture");
+  }
+  await git(["add", "."]);
+  await gitCommit("website, works and vendor changes", "2026-08-27T06:00:00Z");
+  const changed = await collectDailyWebsiteChange(gitFixture, { date: "2026-08-27" });
+  assert.deepEqual(changed.metadata.areas, ["网站首页与品牌", "作品与软件更新", "第三方组件"]);
 } finally {
   await rm(gitFixture, { recursive: true, force: true });
 }
@@ -157,6 +207,11 @@ const adminClient = await read("admin/messages/client.js");
 const workflow = await read(".github/workflows/pages.yml");
 const nightlyWorkflow = await read(".github/workflows/admin-log-nightly.yml");
 const syncScript = await read("scripts/sync-admin-logs.mjs");
+const messageGrant = await read("supabase/migrations/202612310001_revoke_public_messages.sql");
+const sampleEnv = await read("supabase/.env.example");
+assert.match(messageGrant, /^revoke all on table public\.messages from public;$/mu);
+assert.match(sampleEnv, /^MESSAGE_ADMIN_USER_IDS=$/mu);
+assert.match(sampleEnv, /^ADMIN_LOG_SYNC_SECRET=$/mu);
 
 assert(migration.includes("create table public.admin_logs") && migration.includes("enable row level security"));
 assert(migration.includes("revoke all on table public.admin_logs from public, anon, authenticated"));
@@ -185,12 +240,19 @@ assert(!/\.innerHTML\s*=/u.test(adminApp), "管理员日志必须使用纯文本
 assert(adminClient.includes("export class AdminLogsApi") && adminClient.includes("/manage-admin-logs"));
 assert(!/新增日志|编辑日志|删除日志/u.test(adminHtml), "日志面板不得提供写操作");
 
-assert(workflow.indexOf("uses: actions/deploy-pages@v4") < workflow.indexOf("Sync deployed website change log"));
+for (const yaml of [workflow, nightlyWorkflow]) {
+  const actions = [...yaml.matchAll(/uses:\s+(\S+)/gu)].map(match => match[1]);
+  assert(actions.length >= 2 && actions.every(action => /^actions\/[\w-]+@[0-9a-f]{40}$/u.test(action)));
+}
+assert(!/pages: write|id-token: write/u.test(workflow.split("jobs:")[0]));
+assert.match(workflow, /deploy:\s+permissions:\s+contents: read\s+pages: write\s+id-token: write/u);
+const deploy = workflow.indexOf("uses: actions/deploy-pages@");
+assert(deploy >= 0 && deploy < workflow.indexOf("Sync deployed website change log"));
 assert(workflow.includes("continue-on-error: true") && workflow.includes("secrets.ADMIN_LOG_SYNC_SECRET"));
 assert(workflow.includes("fetch-depth: 0"), "部署同步必须读取完整 Git 历史");
 assert(nightlyWorkflow.includes('cron: "50 15 * * *"'));
 assert(nightlyWorkflow.includes("workflow_dispatch:") && nightlyWorkflow.includes("required: true"));
-assert(nightlyWorkflow.includes("date -u +%F") && nightlyWorkflow.includes("--daily-summary"));
+assert(nightlyWorkflow.includes("TZ=Asia/Shanghai date +%F") && nightlyWorkflow.includes("--daily-summary"));
 assert(nightlyWorkflow.includes("secrets.ADMIN_LOG_SYNC_SECRET") && !nightlyWorkflow.includes("SUPABASE_SERVICE_ROLE_KEY"));
 assert(syncScript.includes('args["daily-summary"]') && syncScript.includes("collectDailyWebsiteChange"));
 
