@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9e5dc">
+  <title>Springhues 首页离线编辑器</title>
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <header class="editor-toolbar">
+    <div class="editor-title">
+      <strong>首页离线编辑器</strong>
+      <span id="saveStatus" role="status" aria-live="polite">布局已就绪</span>
+    </div>
+    <div class="toolbar-actions" aria-label="编辑操作">
+      <button type="button" id="undoButton">撤销</button>
+      <button type="button" id="redoButton">重做</button>
+      <button type="button" id="saveButton" class="primary">保存</button>
+      <button type="button" id="previewButton">预览</button>
+      <button type="button" id="exportButton">导出布局</button>
+      <button type="button" id="importButton">导入布局</button>
+      <button type="button" id="resetButton" class="danger">恢复初始</button>
+      <input id="importFile" type="file" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <main class="editor-app">
+    <aside class="inspector" aria-label="元素属性">
+      <div class="inspector-heading">
+        <span>当前元素</span>
+        <strong id="selectionName">尚未选择</strong>
+      </div>
+      <p class="inspector-help">单击元素后拖动。拖动边框上的控制点可改变宽度和高度。</p>
+
+      <fieldset id="geometryFields" disabled>
+        <legend>位置与大小</legend>
+        <div class="field-grid">
+          <label>X <input id="fieldX" type="number" step="1"></label>
+          <label>Y <input id="fieldY" type="number" step="1"></label>
+          <label>宽 <input id="fieldWidth" type="number" min="24" step="1"></label>
+          <label>高 <input id="fieldHeight" type="number" min="20" step="1"></label>
+        </div>
+      </fieldset>
+
+      <fieldset id="appearanceFields" disabled>
+        <legend>颜色与透明度</legend>
+        <label class="color-field"><span>文字</span><input id="textColor" type="color"><button type="button" data-clear="color">清除</button></label>
+        <label class="color-field"><span>背景</span><input id="backgroundColor" type="color"><button type="button" data-clear="backgroundColor">透明</button></label>
+        <label class="color-field"><span>边框</span><input id="borderColor" type="color"><button type="button" data-clear="borderColor">清除</button></label>
+        <label class="range-field"><span>透明度</span><input id="opacity" type="range" min="10" max="100" step="1"><output id="opacityValue">100%</output></label>
+      </fieldset>
+
+      <fieldset id="layerFields" disabled>
+        <legend>层级</legend>
+        <div class="layer-actions">
+          <button type="button" id="sendBackward">下移一层</button>
+          <button type="button" id="bringForward">上移一层</button>
+        </div>
+      </fieldset>
+
+      <div class="shortcuts">
+        <strong>快捷键</strong>
+        <p>方向键移动 1px，Shift + 方向键移动 10px；Ctrl + Z 撤销，Ctrl + Y 重做，Ctrl + S 保存。</p>
+      </div>
+    </aside>
+
+    <section class="workspace" aria-label="首页编辑画布">
+      <div class="workspace-note">双频道排版样稿 · 1180 × 1230px · 仅保存在本机浏览器</div>
+      <div class="canvas-wrap">
+        <div class="homepage-canvas" id="homepageCanvas">
+          <div class="paper-grain" aria-hidden="true"></div>
+
+          <section class="editable-element header-brand" data-editor-element data-key="header-brand" data-label="页头品牌" tabindex="0" style="left:0px;top:24px;width:270px;height:66px;z-index:1">
+            <img src="../brand-assets/springhues-logo.png" alt="">
+            <span><b>每日简报</b><small>DAILY BRIEFING · 11:00</small></span>
+          </section>
+
+          <div class="editable-element header-update" data-editor-element data-key="header-update" data-label="每日更新状态" tabindex="0" style="left:995px;top:43px;width:185px;height:28px;z-index:1">
+            <i></i>北京时间每日更新
+          </div>
+          <div class="header-rule" aria-hidden="true"></div>
+
+          <p class="editable-element hero-eyebrow" data-editor-element data-key="hero-eyebrow" data-label="英文标题" tabindex="0" style="left:0px;top:145px;width:578px;height:28px;z-index:2">ONE PLACE · TWO PERSPECTIVES</p>
+
+          <h1 class="editable-element hero-title" data-editor-element data-key="hero-title" data-label="简单人生标题" tabindex="0" style="left:0px;top:210px;width:578px;height:108px;z-index:2">简单人生</h1>
+
+          <section class="editable-element message-entry" data-editor-element data-key="message-entry" data-label="留言入口" tabindex="0" style="left:0px;top:365px;width:360px;height:132px;z-index:2">
+            <p>MESSAGE BOARD</p>
+            <h2>留下一句话</h2>
+            <span class="fake-button">提交留言 <b>→</b></span>
+          </section>
+
+          <div class="editable-element hero-logo" data-editor-element data-key="hero-logo" data-label="Springhues Logo" tabindex="0" style="left:807px;top:180px;width:168px;height:168px;z-index:2">
+            <img src="../brand-assets/springhues-logo.png" alt="Springhues">
+          </div>
+
+          <p class="editable-element hero-copy" data-editor-element data-key="hero-copy" data-label="首页说明文字" tabindex="0" style="left:602px;top:365px;width:578px;height:68px;z-index:2">一份关注公共生活与科技进展，一份记录游戏与方块世界。每个频道可按日期回看最近七期。</p>
+
+          <article class="editable-element channel-card civic-card" data-editor-element data-key="civic-card" data-label="民生日报卡片" tabindex="0" style="left:0px;top:555px;width:578px;height:535px;z-index:1">
+            <span class="status-badge">示例期次</span>
+            <div class="card-title"><strong>民生日报</strong><small>PUBLIC LIFE &amp; TECHNOLOGY</small></div>
+            <p>中国时政与民生、全球国际、中国科技、AI科技与每日关键数据。</p>
+            <div class="card-latest">
+              <time>2026年8月25日</time>
+              <h3>两台风可能登陆 中央气象台升级预警</h3>
+              <small>第 4 期 · 北京时间 11:00 发布</small>
+            </div>
+            <div class="card-button">阅读最新民生日报 <span>↗</span></div>
+          </article>
+
+          <article class="editable-element channel-card game-card" data-editor-element data-key="game-card" data-label="游戏日报卡片" tabindex="0" style="left:602px;top:555px;width:578px;height:535px;z-index:1">
+            <span class="status-badge">示例期次</span>
+            <div class="card-title"><strong>游戏日报</strong><small>GAMES &amp; MINECRAFT</small></div>
+            <p>中国游戏资讯、Minecraft 社区热度、Mod 更新与值得看的 Steam 特惠。</p>
+            <div class="card-latest">
+              <time>2026年8月25日</time>
+              <h3>《红色沙漠》入围科隆展两项大奖</h3>
+              <small>第 4 期 · 北京时间 11:00 发布</small>
+            </div>
+            <div class="card-button">阅读最新游戏日报 <span>↗</span></div>
+          </article>
+
+          <footer class="editable-element homepage-footer" data-editor-element data-key="homepage-footer" data-label="首页页脚" tabindex="0" style="left:0px;top:1140px;width:1180px;height:54px;z-index:1">
+            <strong>每日简报</strong><span>隐私说明 · Asia/Shanghai · 静态归档 · GitHub Pages</span>
+          </footer>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <button type="button" class="preview-exit" id="exitPreviewButton">退出预览</button>
+  <div class="editor-toast" id="editorToast" role="status" aria-live="polite"></div>
+  <script src="editor.js"></script>
+</body>
+</html>
