@@ -222,6 +222,7 @@ git log --oneline HEAD..origin/main      # 远端有新提交（日报发布）�
    node scripts/verify-build.mjs
    ```
    `build-site.mjs` 递归清空并重建其根目录下的 `dist/`。遇已有产物或日报制作中的共享工作树，在包含当前待验改动的新鲜隔离工作树构建，再在同一处运行 verify-build。
+   产物校验会按 `THIRD-PARTY-NOTICES.txt` 核对 Lenis 和 Three.js 的实际 SHA-256。旧工作树若保留 CRLF，用 `git ls-files --eol vendor` 核对换行，并从当前提交新建隔离工作树重建。更新依赖时同时核对版本、许可和文件校验值。
 3. 只暂存自己的文件并提交（提交信息用英文祈使句，和历史一致）：
    ```powershell
    git add site/works.json index.html          # 示例：写具体文件名
@@ -262,7 +263,7 @@ git push origin main
 
 ### 流水线细节
 
-- `pages.yml`：checkout → Node 22 → `build-embedded.mjs` → 四个测试脚本 → `build-site.mjs` → `verify-build.mjs` → 部署 Pages → 同步网站变更日志（`continue-on-error`，需要仓库密钥 `ADMIN_LOG_SYNC_SECRET`）。
+- `pages.yml` 依次执行 checkout、配置 Node 22、`build-embedded.mjs`、`test-all.mjs`、`build-site.mjs`、`verify-build.mjs`、部署 Pages 和同步网站变更日志。同步日志需要仓库密钥 `ADMIN_LOG_SYNC_SECRET`，该步骤设置了 `continue-on-error`。
 - 任一测试失败，**不会部署**，线上保持上一版。
 - 构建按 [build-site.mjs](../scripts/build-site.mjs) 指定的文件、目录和作品过滤规则复制。新增站点资源时同时核对 [verify-build.mjs](../scripts/verify-build.mjs)。
 - 站内链接支持两个日报入口及 `works/` 等相对路径，外链使用 HTTPS，详见第 4 节。首屏原图不进入 `dist/`。

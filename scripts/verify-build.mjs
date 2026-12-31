@@ -1,5 +1,5 @@
 import { verifySoftwareUpdates, verifyAndroidUpdates } from "./lib/software-updates.mjs";
-import { validatePng3840 } from "./lib/fs-atomic.mjs";
+import { sha256, validatePng3840 } from "./lib/fs-atomic.mjs";
 import { verifyPublishedMedia } from "./public-media.mjs";
 import { access, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -12,6 +12,14 @@ import { SHARD_VERSION } from "./check-shard-style.mjs";
 
 const root = process.cwd();
 const output = path.join(root, "dist");
+// Existing Windows checkouts can still have CRLF bytes after .gitattributes changes.
+const notices = (await readFile(path.join(output, "THIRD-PARTY-NOTICES.txt"), "utf8")).split(/\r?\n/);
+for (const file of ["vendor/lenis/lenis.min.js", "vendor/three/three.core.min.js", "vendor/three/three.module.min.js"]) {
+  const hash = sha256(await readFile(path.join(output, file)));
+  if (!notices.includes(`sha256 ${file}: ${hash}`)) {
+    throw new Error(`${file} 与 THIRD-PARTY-NOTICES.txt 的 SHA-256 声明不符，请核对版本和 LF 换行`);
+  }
+}
 await verifyPublishedMedia(output);
 await verifySoftwareUpdates(output, { sourceRoot: root });
 await verifyAndroidUpdates(output, { sourceRoot: root });
