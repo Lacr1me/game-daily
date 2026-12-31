@@ -255,6 +255,25 @@ assert(gameCss.includes(".png-capture .deal-row:nth-child(n+7)"), "PNG 截图必
 for (const file of ["index.html", "game/index.html", "minsheng/index.html", "portal.js", "minsheng/app.js", "scripts/game-lib.mjs"]) {
   await access(path.join(root, file));
 }
+// 仅主仓库提供镜像同步脚本，公开镜像可以独立运行 test-home。
+{
+  const mirrorSrc = await readFile(path.join(root, 'scripts/sync-public-mirror.mjs'), 'utf8');
+  const setMatch = /const KEEP_SCRIPTS = new Set\(\[([\s\S]*?)\]\);/.exec(mirrorSrc);
+  assert(setMatch, 'sync-public-mirror.mjs 应定义 KEEP_SCRIPTS');
+  const excluded = /const PRIVATE = \[([\s\S]*?)\];/.exec(mirrorSrc);
+  assert(excluded?.[1].includes('"offline-homepage-editor"'), '公开前端镜像必须排除本地编辑器');
+  const keep = new Set([...setMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]));
+  const staticImportRe = /(?:^|\n)\s*import\s+(?:[^'"()]*?\s+from\s+)?['"](\.[^'"]+\.mjs)['"]/g;
+  for (const name of keep) {
+    const src = await readFile(path.join(root, 'scripts', name), 'utf8');
+    let m;
+    while ((m = staticImportRe.exec(src))) {
+      const target = path.posix.normalize(m[1]);
+      assert(!target.startsWith('../'), `${name} 不应静态导入 scripts 之外的 .mjs：${m[1]}`);
+      assert(keep.has(path.posix.basename(target)), `KEEP_SCRIPTS 缺少 ${name} 静态导入的 ${target}`);
+    }
+  }
+}
 await import("./test-home.mjs");
 console.log(`站点测试通过：动态校验 ${latestCivic.date} 民生日报与 ${latestGame.date} 游戏日报，发布时间、完整结构和安全渲染均有效。`);
 

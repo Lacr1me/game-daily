@@ -17,10 +17,11 @@ const git = (cwd, list) => execFileSync("git", [...(proxy ? ["-c", `http.proxy=$
 const KEEP_SCRIPTS = new Set([
   "build-embedded.mjs", "build-hero-assets.mjs", "build-site.mjs", "check-shard-style.mjs",
   "serve.mjs", "test-home.mjs", "verify-build.mjs", "archive-consistency.mjs",
-  "color-family.mjs", "game-lib.mjs", "minsheng-lib.mjs", "source-registry.mjs"
+  "color-family.mjs", "game-lib.mjs", "minsheng-lib.mjs", "source-registry.mjs",
+  "android-download.mjs", "test-android-updates.mjs", "test-software-updates.mjs"
 ]);
 const PRIVATE = [
-  "admin", "supabase", "artifacts", "docs", "design-records", "daily-brief-template-package",
+  "admin", "supabase", "artifacts", "docs", "design-records", "daily-brief-template-package", "offline-homepage-editor",
   ".github", "mirror", "AGENTS.md", "build_daily_brief.mjs", "config/daily-execution-policy.json",
   "每日民生日报参考图.png", "民生日报-2026-08-23.html", "民生日报-2026-08-23.png"
 ];
