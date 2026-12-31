@@ -203,6 +203,9 @@ const adminHtml = await readFile(path.join(root, ADMIN_PAGE), "utf8");
 const adminErrors = html => scanHtml(html, ADMIN_PAGE).errors;
 const issues = adminErrors(adminHtml);
 assert(!issues.length, issues.join("\n"));
+// 本机安全软件可能在 CSP 末尾直接追加 child-src，已有指令要保持独立。
+const withAppendedPolicy = adminHtml.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]+)"/, "$1 child-src 'self';\"");
+assert(withAppendedPolicy !== adminHtml && !adminErrors(withAppendedPolicy).length, "追加指令不能改变后台的表单提交限制");
 for (const [value, replacement] of [["no-store", "invalid-no-store"], ["noindex", "index"], ["form-action 'none'", "form-action 'self'"], ["script-src 'self'", "script-src *"]]) {
   assert(adminErrors(adminHtml.replace(value, replacement)).length, "后台保护缺失时应报错 " + value);
 }
