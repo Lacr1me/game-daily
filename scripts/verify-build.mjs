@@ -8,7 +8,7 @@ import { validateGame } from "./game-lib.mjs";
 import { validateMinsheng } from "./minsheng-lib.mjs";
 import { checkHeroAssets } from "./build-hero-assets.mjs";
 import { parseWorks } from "../site/js/data/works.js";
-import { SHARD_VERSION } from "./check-shard-style.mjs";
+import { ADMIN_FILES, ADMIN_PAGE, expectsAdmin, linksToAdmin, scanHtml, SHARD_VERSION } from "./check-shard-style.mjs";
 
 const root = process.cwd();
 const output = path.join(root, "dist");
@@ -23,16 +23,15 @@ for (const file of ["vendor/lenis/lenis.min.js", "vendor/three/three.core.min.js
 await verifyPublishedMedia(output);
 await verifySoftwareUpdates(output, { sourceRoot: root });
 await verifyAndroidUpdates(output, { sourceRoot: root });
-for (const file of ["brand.css", "portal.css", "site-shell.js"]) await access(path.join(output, file));
-const adminIndex = path.join(output, "admin", "messages", "index.html");
-const hasAdmin = await access(adminIndex).then(() => true, () => false);
+for (const file of ["brand.css", "site-shell.js"]) await access(path.join(output, file));
+const hasAdmin = await expectsAdmin(root);
 const required = ["index.html", "site/js/data/editions.js", "THIRD-PARTY-NOTICES.txt", "message-config.js", "message-client.js", "messages/index.html", "messages/app.js", "privacy/index.html", "works/slice-shop/index.html", "works/springhues-bookstore/index.html", "app.js", "game/index.html", "minsheng/index.html", "minsheng/message-link.css", "minsheng/aligned-layout.css", "brand-assets/springhues-logo.png", "data/index.json", "data/minsheng/index.json", ".nojekyll"];
 required.push("site/js/data/daily-refresh.js");
-if (hasAdmin) required.push("admin/messages/index.html", "admin/messages/admin.css", "admin/messages/client.js", "admin/messages/app.js");
+if (hasAdmin) required.push(...ADMIN_FILES);
 for (const file of required) {
   await access(path.join(output, file));
 }
-for (const localOnly of ["data/.pending", "offline-homepage-editor", "home.css", "portal-data.js", "portal.js", "data/resources.json"]) {
+for (const localOnly of ["data/.pending", "offline-homepage-editor", "home.css", "portal.css", "portal-data.js", "portal.js", "data/resources.json", hasAdmin ? "admin/messages/admin.css" : "admin"]) {
   try {
     await access(path.join(output, localOnly));
     throw new Error(`构建产物不得包含 ${localOnly}`);
@@ -68,12 +67,11 @@ for (const edition of civicManifest.editions) {
 }
 const portalHtml = await readFile(path.join(output, "index.html"), "utf8");
 const messageHtml = await readFile(path.join(output, "messages", "index.html"), "utf8");
-const adminHtml = hasAdmin ? await readFile(adminIndex, "utf8") : "";
 const gameHtml = await readFile(path.join(output, "game", "index.html"), "utf8");
 const minshengHtml = await readFile(path.join(output, "minsheng", "index.html"), "utf8");
 const privacyHtml = await readFile(path.join(output, "privacy", "index.html"), "utf8");
-// 日报页与后台仍用旧外壳（日报导出器消费它们）；留言 / 隐私页换成 SHARD 外壳。
-for (const html of [gameHtml, minshengHtml, ...(hasAdmin ? [adminHtml] : [])]) {
+// 双频道仍保留导出器依赖的原主题和导航。
+for (const html of [gameHtml, minshengHtml]) {
   if (!html.includes("data-site-page=") || !html.includes("site-shell.js?v=20261017-unified") || !html.includes("brand.css?v=20261017-moon-v1")) throw new Error("构建页面缺少统一主题或导航");
 }
 for (const html of [gameHtml, minshengHtml, messageHtml, privacyHtml]) {
@@ -82,17 +80,23 @@ for (const html of [gameHtml, minshengHtml, messageHtml, privacyHtml]) {
   }
 }
 for (const html of [messageHtml, privacyHtml]) {
-  if (!html.includes("data-site-page=") || /site-shell\.js|brand\.css|portal\.css|site-rail/.test(html) || /href=["'](?:\.\.?\/)?admin\//.test(html)) throw new Error("留言 / 隐私页不得引用旧外壳，也不得公开后台入口");
+  if (!html.includes("data-site-page=") || /site-shell\.js|brand\.css|portal\.css|site-rail/.test(html)) throw new Error("留言 / 隐私页不得引用旧外壳");
 }
-if (hasAdmin && adminHtml.includes("shard")) throw new Error("后台页不得引入 SHARD 外壳");
-if (!portalHtml.includes('class="quick-message-link"') || portalHtml.includes("data-message-form") || /href=["'](?:\.\/)?admin\//.test(portalHtml)) throw new Error("首页须保留独立留言入口，不得内嵌表单或公开后台导航");
+if ([portalHtml, messageHtml, privacyHtml, gameHtml, minshengHtml].some(linksToAdmin)) throw new Error("公开页面不得链接后台");
+for (const file of ["site/js/shell/links.js", "site/js/shell/shell.js", "site/works.json"]) {
+  if (linksToAdmin(await readFile(path.join(output, file), "utf8"))) throw new Error(file + " 不得公开后台入口");
+}
+if (!portalHtml.includes('class="quick-message-link"') || portalHtml.includes("data-message-form")) throw new Error("首页须保留独立留言入口，不得内嵌表单");
 for (const id of ["worksWall", "civicLink", "gameLink"]) {
   if (!portalHtml.includes(`id="${id}"`)) throw new Error(`首页缺少入口 ${id}`);
 }
 if (portalHtml.includes("portal-data.js")) throw new Error("首页仍在加载旧门户脚本");
 if (!messageHtml.includes('id="messageList"') || !messageHtml.includes("data-message-form")) throw new Error("构建产物缺少完整留言页");
-if (hasAdmin && (!adminHtml.includes('name="robots" content="noindex,nofollow,noarchive"') || !adminHtml.includes('http-equiv="Cache-Control" content="no-store') || !adminHtml.includes('id="loginForm"'))) throw new Error("构建产物缺少受保护且禁缓存的留言后台登录页");
-if (hasAdmin && (!adminHtml.includes('role="tablist"') || !adminHtml.includes('id="websiteChangesPanel"') || !adminHtml.includes('id="maintenancePanel"') || !adminHtml.includes('id="websiteChangesTab" class="active"'))) throw new Error("构建产物缺少默认日志页的管理员三标签页");
+if (hasAdmin) {
+  const adminHtml = await readFile(path.join(output, ADMIN_PAGE), "utf8");
+  const { errors } = scanHtml(adminHtml, ADMIN_PAGE);
+  if (errors.length) throw new Error(errors.join("\n"));
+}
 if (!gameHtml.includes('class="header-message-link" href="messages/"') || !minshengHtml.includes('class="header-message-link" href="../messages/"')) throw new Error("两个日报页头必须包含频道色留言按钮");
 if (!privacyHtml.includes("Turnstile Privacy Addendum") || !privacyHtml.includes("来源哈希")) throw new Error("构建产物缺少留言隐私说明");
 for (const file of ["site/works.json", "site/js/main.js", "site/js/core/tween.js", "site/js/core/flip.js", "site/js/core/page-transition.js", "site/js/wall/parallax.js", "site/boot.js", "site/css/shard-theme.css", "site/css/wipe.css", "site/css/pages-daily.css", "site/css/pages-messages.css", "site/css/pages-privacy.css", "site/js/shell/shell.js", "site/js/shell/links.js", "vendor/lenis/lenis.min.js", "assets/hero/web/hero-1600.webp", "assets/hero/web/hero-p-1080.webp", "assets/fonts/anton-latin.woff2"]) {
@@ -137,6 +141,7 @@ for (const work of builtWorks.works) {
 const FORBIDDEN_WORK_DEV = new Set(["build.mjs", "test-stats.mjs", "kit", "src", "README.md", "SOURCES.md", "content.mjs", "machine.mjs", "model.mjs"]);
 for (const file of await listFiles(path.join(output, "works"))) {
   const rel = path.relative(path.join(output, "works"), file);
+  if (file.endsWith(".html") && linksToAdmin(await readFile(file, "utf8"))) throw new Error(rel + " 不得公开后台入口");
   const bad = rel.split(path.sep).find((seg) => FORBIDDEN_WORK_DEV.has(seg));
   if (bad) throw new Error(`dist/works 不得包含开发源码或构建脚本：works/${rel.replaceAll("\\", "/")}`);
 }

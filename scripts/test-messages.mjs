@@ -219,13 +219,14 @@ async function testAdminForbidden() {
   const nodes = new Map();
   const element = selector => {
     if (!nodes.has(selector)) nodes.set(selector, {
-      dataset: {}, addEventListener() {}, replaceChildren() {}, querySelectorAll: () => []
+      dataset: {}, addEventListener() {}, replaceChildren() {}, querySelectorAll: () => [],
+      setAttribute() {}, focus() {}, reset() {}
     });
     return nodes.get(selector);
   };
   try {
     await adminAuth.signIn("admin@example.com", "password");
-    globalThis.document = { querySelector: element };
+    globalThis.document = { querySelector: element, URL: "https://springhues.com/admin/messages/" };
     globalThis.fetch = async () => jsonResponse(403, { error: { code: "FORBIDDEN" } });
     await import("../admin/messages/app.js");
     await new Promise(resolve => setImmediate(resolve));

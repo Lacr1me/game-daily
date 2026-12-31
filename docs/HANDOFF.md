@@ -75,7 +75,7 @@ assets/hero/web/         首屏主视觉的网页尺寸衍生图（jpg / webp）
 assets/fonts/            Anton 字体（OFL）
 game/  minsheng/         日报频道页（线上页同时是导出 PNG 的渲染源，见第 9 节）
 messages/  privacy/      留言簿、隐私说明
-admin/                   后台（无公开入口，不要加链接，不要改）
+admin/messages/          网站管理后台，共用 SHARD 外壳，无公开入口，不进公开镜像
 data/                    日报正文与索引（由发布脚本维护，不要手改）
 downloads/               公开 PNG（日报导出图）
 scripts/                 测试 / 构建 / 校验 / 发布脚本
@@ -320,6 +320,7 @@ node scripts/serve.mjs      # 默认 http://127.0.0.1:4173/，直接读取当前
 - 首页的日报卡读 `data/index.json` 与 `data/minsheng/index.json`，只显示已到发布时刻的最新期；`#gameLink` / `#civicLink` 必须留在 DOM 里（线上健康采集会读它们的 `href`）。
 - 两个阅读页共用 [跨期检查](../site/js/data/daily-refresh.js)。按初次打开的期次是否为最新决定跟进更新。首页的最新链接本身就带日期。历史期和冻结时间的导出页保持选定日期。可运行 `node scripts/verify-home-redesign.mjs --section=pages --grep=日报跨期 --out=output/playwright/daily-refresh` 模拟延迟发布。
 - 留言：公开页只展示审核通过的留言，纯文本渲染，配置未完成时安全禁用表单；`message-config.js` 只放公开地址和公开密钥。`admin/` 不得出现在任何公开导航里。
+- 后台使用 `data-site-page="admin"` 和共享 SHARD 资源。专属样式 `pages-admin.css`、交互 `app.js` 和接口客户端 `client.js` 均放在 `admin/messages/`。更新时保留登录鉴权、纯文本渲染、内容安全策略、禁止索引和禁止缓存设置。使用模拟数据检查登录、审核、回复及日志界面。
 
 ---
 
@@ -419,7 +420,7 @@ Android 客户端从 [latest.json](../updates/simple-download-android/latest.jso
 - 不使用截图做卡片图：作者认为没有风格化的配图时直接放截图显得粗糙，决定等有统一风格的图再放（基础设施已就绪，见第 4 节）。
 - 切换分类曾出现「作品墙高度瞬间塌成 0 再弹开」，已用「钉住旧高度 → 连续补间到新高度」修复，相关连续性检查在 `verify-home-redesign.mjs` 的 `filter` 分区，不要削弱。
 - 首屏已去掉鼠标驱动的波纹，只保留随时间的缓慢流动；红色刃光角度固定。
-- 子页面与首页同风格，但不加载首页专属的 WebGL / 开场动画；`site-shell.js`、`brand.css` 因被日报导出和后台共用而保持原样。
+- 子页面与首页同风格，不加载首页专属的 WebGL 和开场动画。`site-shell.js` 和 `brand.css` 仍供日报导出使用，调整后台时保持这两个文件原样。
 - 软件安装包放独立仓库的 Releases，不进网站仓库。
 
 ---

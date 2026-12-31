@@ -52,7 +52,7 @@ async function selfTest() {
   try {
     // Execute the real build script in a small isolated source tree, never alter production dist.
     for (const name of ['site','vendor','works','assets/hero/web','assets/fonts','messages','privacy','game','minsheng','game-brief-assets','brand-assets','data/minsheng','data/.pending','downloads/game','downloads/minsheng','updates/simple-download-windows']) await mkdir(path.join(directory,name),{recursive:true});
-    for (const name of ['index.html','portal.css','THIRD-PARTY-NOTICES.txt','message-config.js','message-client.js','styles.css','brand.css','site-shell.js','app.js']) await writeFile(path.join(directory,name),'');
+    for (const name of ['index.html','THIRD-PARTY-NOTICES.txt','message-config.js','message-client.js','styles.css','brand.css','site-shell.js','app.js']) await writeFile(path.join(directory,name),'');
     await writeFile(path.join(directory,relativeManifest),JSON.stringify(value)); await writeFile(path.join(directory,'site/works.json'),JSON.stringify(works));
     const fixture = (name, content) => writeFile(path.join(directory, name), content);
     const output = path.join(directory, 'dist');
@@ -73,19 +73,38 @@ async function selfTest() {
       await fixture('downloads/' + channel + '/2099-01-01.png', 'draft');
     }
     const builder = path.join(path.dirname(fileURLToPath(import.meta.url)), 'build-site.mjs');
-    const buildFixture = async counter => {
+    const runBuilder = counter => {
       // Exercise the CLI with deterministic upstream data, even on an offline runner.
       const stub = 'globalThis.fetch = async () => Response.json(' + JSON.stringify(counter) + ');';
-      const build = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(stub), builder], {cwd: directory, encoding: 'utf8'});
+      return spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(stub), builder], {cwd: directory, encoding: 'utf8'});
+    };
+    const buildFixture = async counter => {
+      const build = runBuilder(counter);
       assert.equal(build.status, 0, build.stderr); checks++;
       return JSON.parse(await readFile(path.join(output, 'data/scene-stats.json'), 'utf8'));
     };
     assert.deepEqual(await buildFixture({count: '1,23'}), oldStats); checks++;
+    // 公开镜像无后台也能构建。主站不得漏拷后台，更不能顺带复制旧皮肤和私有文件。
+    await assert.rejects(access(path.join(output, 'admin')), {code: 'ENOENT'}); checks++;
+    await mkdir(path.join(directory, 'supabase'));
+    const incomplete = runBuilder({count: 100});
+    assert.notEqual(incomplete.status, 0);
+    assert.match(incomplete.stderr, /admin[\\/]messages[\\/]index\.html/); checks++;
+    await mkdir(path.join(directory, 'admin/messages'), {recursive: true});
+    const adminFiles = ['index.html', 'pages-admin.css', 'app.js', 'client.js'];
+    for (const name of [...adminFiles, 'admin.css', 'private.txt']) await fixture('admin/messages/' + name, name);
+    await fixture('portal.css', 'retired');
     const counters = await buildFixture({count: '1,234', count_unique: '1,111'});
     assert.equal(counters.visits, 1234); checks++;
     assert.equal(counters.visitors, 1111); checks++;
     const visitors = await buildFixture({count: '2,345'});
     assert.equal(visitors.visitors, 2345); checks++;
+    for (const name of adminFiles) {
+      assert.equal(await readFile(path.join(output, 'admin/messages', name), 'utf8'), name); checks++;
+    }
+    for (const name of ['portal.css', 'admin/messages/admin.css', 'admin/messages/private.txt']) {
+      await assert.rejects(access(path.join(output, name)), {code: 'ENOENT'}); checks++;
+    }
     await verifyPublishedMedia(output); checks++;
     for (const name of ['downloads/game/2026-10-17.png', 'downloads/minsheng/2026-10-18.png', 'game-brief-assets/static.webp', 'game-brief-assets/news.jpg']) {
       await access(path.join(output, name)); checks++;

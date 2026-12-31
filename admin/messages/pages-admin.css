@@ -1,0 +1,271 @@
+/* 后台独立加载。主题、字体、导航、控件均沿用 SHARD。 */
+html.shard-live .sd-page {
+  padding-top: calc(var(--sd-top-h) + clamp(20px, 6vh, 76px));
+  min-height: calc(100svh - 192px);
+}
+html.shard-live .sd-page:has(.sign-in:not([hidden])) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+html.shard-live .sd-page :is(input, textarea, button, article, summary) {
+  scroll-margin-block-start: calc(var(--sd-top-h) + 16px);
+}
+html.shard-live .sd-page h1 {
+  margin: 0;
+  font: 900 clamp(34px, 3.4vw, 48px)/1.2 var(--font-cn);
+  letter-spacing: -.04em;
+}
+html.shard-live .sd-page button:disabled { cursor: not-allowed; opacity: .55; }
+html.shard-live .sd-page .sd-chip { clip-path: none; justify-content: center; }
+html.shard-live .admin-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+html.shard-live .admin-status[data-state="error"] {
+  color: var(--sd-text);
+  font-weight: 700;
+  padding-inline-start: 10px;
+  border-left: 4px solid var(--blade);
+}
+html.shard-live[data-theme="day"] .admin-status[data-state="error"] { color: var(--blade); }
+
+/* 登录封面与表单共用一条斜切边。输入框外留足焦点空间。 */
+html.shard-live .sign-in {
+  display: grid;
+  grid-template-columns: 1.07fr 1fr;
+  max-width: 1060px;
+  background: var(--sd-panel);
+  clip-path: polygon(32px 0, 100% 0, 100% calc(100% - 32px), calc(100% - 32px) 100%, 0 100%, 0 32px);
+}
+html.shard-live .sign-in-cover {
+  position: relative;
+  min-height: clamp(510px, 44vw, 616px);
+  background: var(--sh-klein-500);
+  clip-path: polygon(0 0, 100% 0, 91% 100%, 0 100%);
+}
+html.shard-live .sign-in-cover img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+html.shard-live .sign-in-cover span {
+  position: absolute;
+  inset: auto auto 0 0;
+  background: var(--sh-klein-500);
+  color: var(--sh-white);
+  padding: .34em 1em .32em .48em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - .6em) 100%, 0 100%);
+  font: 400 clamp(46px, 5.2vw, 74px)/1 var(--font-display);
+  letter-spacing: -.015em;
+  text-transform: uppercase;
+}
+html.shard-live #loginForm {
+  align-self: center;
+  padding: 50px clamp(36px, 5vw, 76px) 24px clamp(22px, 2.7vw, 42px);
+  min-width: 0;
+}
+html.shard-live #loginTitle { margin-bottom: clamp(28px, 3vw, 42px); }
+html.shard-live #loginForm .sd-field + .sd-field { margin-top: 22px; }
+html.shard-live #loginForm .sd-input { height: 54px; }
+html.shard-live #loginForm .sd-input[aria-invalid="true"] { border-left-color: var(--blade); }
+html.shard-live .password-input { position: relative; grid-column: 1 / -1; }
+html.shard-live #loginPassword { padding-right: 56px; }
+html.shard-live #loginPassword::-ms-reveal { display: none; }
+html.shard-live #passwordToggle {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--fg);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+html.shard-live #passwordToggle:hover { background: var(--bg); }
+html.shard-live #passwordToggle:focus-visible { outline-offset: -4px; }
+html.shard-live #passwordToggle[aria-pressed="false"] .eye-slash { display: none; }
+html.shard-live #loginSubmit {
+  margin-top: 32px;
+  width: 100%;
+  min-height: 56px;
+  font-size: 17px;
+  justify-content: space-between;
+  box-shadow: inset 7px 0 0 var(--blade);
+}
+html.shard-live[data-theme="night"] #loginSubmit { background: var(--sh-white); color: var(--sh-klein-700); }
+html.shard-live[data-theme="night"] #loginSubmit:focus-visible { outline-color: var(--sh-klein-500); }
+html.shard-live #loginStatus { margin-top: 14px; min-height: 24px; }
+@media (scripting: none) {
+  html.shard-live #loginStatus { display: none; }
+}
+
+/* 工作区 */
+html.shard-live .console-head, html.shard-live .session-actions,
+html.shard-live .records article > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+html.shard-live .console-head { margin-bottom: 34px; align-items: end; }
+html.shard-live .session-actions { color: var(--muted); font-size: 14px; min-width: 0; }
+html.shard-live #sessionEmail { overflow-wrap: anywhere; }
+html.shard-live .session-actions button, html.shard-live .records .sd-tag { flex: none; }
+html.shard-live #adminTabs, html.shard-live #filterBar, html.shard-live #websiteDateNav,
+html.shard-live #websiteDateButtons { display: flex; gap: 6px; flex-wrap: wrap; }
+html.shard-live #adminTabs { border-bottom: 3px solid var(--fg); }
+html.shard-live :is(#adminTabs, #filterBar, #websiteDateNav) button {
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0 14px;
+  min-height: 44px;
+  font: 700 14px/1.3 var(--font-cn);
+  color: var(--fg);
+  background: var(--sd-panel);
+  cursor: pointer;
+}
+html.shard-live #adminTabs button {
+  min-height: 54px;
+  padding: 0 clamp(18px, 4vw, 58px);
+  font-size: 17px;
+  clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px);
+}
+html.shard-live :is(#adminTabs, #filterBar, #websiteDateNav) button:hover:enabled {
+  box-shadow: inset 0 -4px var(--fg);
+}
+html.shard-live :is(#adminTabs, #filterBar, #websiteDateNav) button:is([aria-selected="true"], [aria-pressed="true"], [aria-current="date"]) {
+  color: var(--bg);
+  background: var(--fg);
+  box-shadow: inset 6px 0 var(--blade);
+}
+html.shard-live :is(#adminTabs, #filterBar, #websiteDateNav) button:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -5px;
+}
+html.shard-live [role="tabpanel"] { padding-top: 22px; }
+html.shard-live [role="tabpanel"] > .admin-status, html.shard-live #filterBar,
+html.shard-live #websiteDateNav { margin-bottom: 18px; }
+html.shard-live #websiteDateButtons { flex: 1; justify-content: center; }
+html.shard-live #websiteDateButtons button { flex: 1 0 auto; padding-inline: 10px; }
+html.shard-live .records { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+html.shard-live .records article {
+  position: relative;
+  isolation: isolate;
+  color: var(--sd-text);
+  overflow-wrap: anywhere;
+  padding: clamp(22px, 3vw, 34px);
+}
+html.shard-live .records article::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--sd-panel);
+  border-left: 5px solid var(--fg);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+}
+html.shard-live .records article:focus::before { border-color: var(--blade); }
+html.shard-live .records h3 { margin: 0; font-size: clamp(19px, 2vw, 23px); line-height: 1.45; }
+html.shard-live .records :is(time, small, .admin-log-source) { color: var(--muted); font-size: 14px; }
+html.shard-live .records time { display: block; margin-top: 5px; }
+html.shard-live .records .sd-tag:is([data-status="rejected"], [data-status="failure"], [data-status="warning"]) {
+  background: var(--blade);
+}
+html.shard-live .admin-log-card[data-log-date] {
+  display: grid;
+  grid-template-columns: minmax(0, 31%) minmax(0, 1fr);
+  align-items: start;
+  gap: 32px;
+}
+html.shard-live .admin-log-items { padding-left: 1.3em; list-style-type: square; margin: 0; }
+html.shard-live .admin-log-items li + li { margin-top: 8px; }
+html.shard-live .admin-log-items li::marker { color: var(--fg); }
+html.shard-live .admin-log-summary, html.shard-live .admin-message-content {
+  white-space: pre-wrap;
+  margin: 20px 0;
+}
+html.shard-live .admin-log-source { margin: 0; }
+html.shard-live .records details { margin-top: 14px; border-top: 1px solid var(--sd-line); }
+html.shard-live .records summary { padding-block: 10px; color: var(--fg); cursor: pointer; font-weight: 700; }
+html.shard-live .records pre {
+  padding: 16px;
+  white-space: pre-wrap;
+  font-size: 14px;
+  background: var(--bg);
+  margin: 0;
+}
+html.shard-live .records .sd-field { border-top: 1px solid var(--sd-line); padding-top: 20px; }
+html.shard-live .records .sd-field > span {
+  color: var(--sd-text);
+  font: inherit;
+  justify-self: start;
+}
+html.shard-live .admin-card-actions, html.shard-live #withdrawDialog form {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+html.shard-live .admin-card-actions [data-action="approve"] { margin-left: auto; }
+html.shard-live .card-status:not(:empty) { margin-top: 12px; }
+html.shard-live .more { display: flex; margin: 24px auto; }
+html.shard-live #withdrawDialog {
+  width: min(440px, 100% - 32px);
+  padding: clamp(22px, 4vw, 36px);
+  border: 0;
+  border-top: 6px solid var(--blade);
+  color: var(--sd-text);
+  background: var(--sd-panel);
+}
+html.shard-live #withdrawDialog form { justify-content: end; }
+html.shard-live #withdrawDialog::backdrop { background: color-mix(in srgb, var(--sh-ink) 62%, transparent); }
+
+@media (max-width: 960px) {
+  html.shard-live #websiteDateButtons { order: 1; flex-basis: 100%; justify-content: start; }
+  html.shard-live #websiteDateOlder { margin-left: auto; }
+}
+@media (max-width: 740px) {
+  html.shard-live .sd-page { padding-top: calc(var(--sd-top-h) + 16px); }
+  html.shard-live .sign-in { grid-template-columns: minmax(0, 1fr); max-width: 480px; }
+  html.shard-live .sign-in-cover {
+    min-height: clamp(134px, 42vw, 202px);
+    clip-path: polygon(0 0, 100% 0, 100% 90%, 0 100%);
+  }
+  html.shard-live .sign-in-cover span { font-size: clamp(24px, 7vw, 36px); padding-bottom: .52em; }
+  html.shard-live #loginForm { padding: 22px clamp(20px, 6vw, 32px) 10px; }
+  html.shard-live #loginTitle { margin-bottom: 20px; font-size: 32px; }
+  html.shard-live #loginForm .sd-eyebrow { font-size: 13px; margin-bottom: 8px; }
+  html.shard-live #loginForm .sd-field + .sd-field { margin-top: 14px; }
+  html.shard-live #loginSubmit { margin-top: 22px; min-height: 52px; }
+  html.shard-live #loginStatus { margin-top: 10px; }
+  html.shard-live .console-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+    margin-bottom: 24px;
+  }
+  html.shard-live #adminTabs button { flex: 1; font-size: 15px; padding: 0 5px; }
+  html.shard-live #filterBar button { flex: 1; padding-inline: 4px; }
+  html.shard-live .admin-log-card[data-log-date] { grid-template-columns: 1fr; gap: 16px; }
+  html.shard-live .records article > header { align-items: start; }
+  html.shard-live .admin-card-actions { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  html.shard-live .admin-card-actions button { grid-column: span 3; padding-inline: 5px; justify-content: center; }
+  html.shard-live .admin-card-actions .sd-chip:nth-child(n+3) { grid-column: span 2; margin: 0; font-size: 13px; padding-inline: 2px; }
+}
+@media (max-width: 740px) and (max-height: 700px) {
+  html.shard-live .sign-in-cover { min-height: 90px; }
+  html.shard-live .sign-in-cover img { object-position: 50% 12%; }
+  html.shard-live .sign-in-cover span { display: none; }
+  html.shard-live .sd-page { padding-top: var(--sd-top-h); }
+}

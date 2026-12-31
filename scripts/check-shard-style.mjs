@@ -15,28 +15,36 @@
 //   6. 版本戳：页面里对 site/** 资源的 ?v= 必须等于 SHARD_VERSION。
 //   7. 硬编码颜色：site/css 里颜色类属性不得用命名色（red、blue、white 等）；NO_HEX 文件（pages-messages.css、pages-privacy.css）另禁十六进制色值。
 //      shard-theme.css / tokens.css 定义 token，pages-daily.css 里日报冷白纸面等固定色允许十六进制。
-// 范围：OWNED = site/css/*.css。FROZEN_LEGACY（不扫、不改，被日报导出或后台消费）见下。
+// 范围：site/css/*.css 与私有站后台页面样式。日报导出器消费的旧样式见 FROZEN_LEGACY。
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const SHARD_VERSION = '20261018-shard-v4';
+export const ADMIN_PAGE = 'admin/messages/index.html';
+export const ADMIN_CSS = 'admin/messages/pages-admin.css';
+export const ADMIN_FILES = [ADMIN_PAGE, ADMIN_CSS, 'admin/messages/app.js', 'admin/messages/client.js'];
+// 公开镜像排除了 admin 与 supabase。主仓库即使漏掉整个 admin 目录也要报错。
+export async function expectsAdmin(root) {
+  const names = await readdir(root);
+  return names.includes('admin') || names.includes('supabase');
+}
 export const SHARD_PAGES = ['messages/index.html', 'privacy/index.html', 'works/slice-shop/index.html', 'works/simple-download/index.html', 'game/index.html', 'minsheng/index.html'];
 export const GATED = ['site/css/shard-theme.css', 'site/css/pages-daily.css'];
 // 这些文件的颜色必须全部来自 var(--token)，不得写十六进制色值。
-export const NO_HEX = ['site/css/pages-messages.css', 'site/css/pages-privacy.css', 'site/css/pages-scene.css', 'site/css/pages-simple-download.css'];
+export const NO_HEX = ['site/css/pages-messages.css', 'site/css/pages-privacy.css', 'site/css/pages-scene.css', 'site/css/pages-simple-download.css', ADMIN_CSS];
 const NAMED_COLORS = 'red|blue|white|black|green|yellow|orange|purple|pink|gray|grey|navy|crimson|maroon|silver|gold|brown|cyan|magenta|teal|olive|lime|aqua|fuchsia|indigo|violet|beige|ivory|coral|salmon|tomato|skyblue|royalblue|darkblue|lightblue|darkred|firebrick';
 const COLOR_PROP = /^(?:color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left|block|inline)(?:-color)?)?(?:-color)?|outline(?:-color)?|box-shadow|text-shadow|fill|stroke|caret-color|accent-color|text-decoration(?:-color)?|column-rule(?:-color)?)$/;
 const NAMED_RE = new RegExp('(?<![\\w-])(?:' + NAMED_COLORS + ')(?![\\w-])', 'i');
 // 必须圆的元素（状态点、头像）。选择器正则 + 允许的值。
 export const RADIUS_ALLOW = [{ selector: /(^|[\s>+~,.])\.sd-dot\b/, value: /^50%$/ }, { selector: /(^|[\s>+~,.])\.sd-avatar\b/, value: /^50%$/ }];
-// 首页走 tokens.css 模块化样式（不引 shard-theme.css）；admin 是后台，不改。
+// 首页走 tokens.css 模块化样式（不引 shard-theme.css）。
 export const EXEMPT_SHARD_REF = ['index.html'];
-// 被日报导出器或后台消费的旧样式：不扫描、不修改。
-export const FROZEN_LEGACY = ['brand.css', 'styles.css', 'portal.css', 'site-shell.js', 'minsheng/', 'admin/'];
+// 被日报导出器消费的旧样式：不扫描、不修改。
+export const FROZEN_LEGACY = ['brand.css', 'styles.css', 'site-shell.js', 'minsheng/'];
 // 由脚本写入的变量（element.style.setProperty / 内联 style），CSS 里只读不定义。
 export const JS_VARS = ['--cols', '--rows', '--tilt', '--dx', '--dy', '--press', '--p', '--r', '--ar', '--k', '--ki', '--shape', '--shape-in', '--face-bg', '--face-fg', '--edge-c', '--glare-x', '--glare-y', '--tilt-x', '--tilt-y', '--py', '--G', '--accent', '--shot-ratio'];
-const SKIP_DIRS = new Set(['admin', 'works', 'dist', '.agents', '.worktrees', '.git', 'node_modules', 'output', 'offline-homepage-editor', 'downloads', 'data', 'artifacts', 'vendor', 'assets', 'brand-assets', 'game-brief-assets', 'daily-brief-template-package', '.codex', '.tools', '.github', 'docs', 'supabase', 'scripts']);
+const SKIP_DIRS = new Set(['works', 'dist', '.agents', '.worktrees', '.git', 'node_modules', 'output', 'offline-homepage-editor', 'downloads', 'data', 'artifacts', 'vendor', 'assets', 'brand-assets', 'game-brief-assets', 'daily-brief-template-package', '.codex', '.tools', '.github', 'docs', 'supabase', 'scripts']);
 
 // ---------------------------------------------------------------- CSS 解析（够用的小解析器）
 export function stripComments(css) { return css.replace(/\/\*[\s\S]*?\*\//g, ''); }
@@ -134,10 +142,67 @@ export function scanCss(text, file = '<css>', ctx = {}) {
   return { errors, warnings };
 }
 
+// 同时检查 HTML 和导航数据里的相对、根相对及本站绝对链接。
+export function linksToAdmin(text) {
+  for (const [, ref] of text.matchAll(/(?:\b(?:href|src|action|formaction)\s*=|["']?\bhref["']?\s*:)\s*["'\x60]?([^\s"'\x60<>]+)/gi)) {
+    if (!/admin/i.test(ref)) continue;
+    try {
+      const url = new URL(ref, 'https://springhues.com/');
+      if (/^(?:www\.)?springhues\.com$/i.test(url.hostname) && /^\/admin(?:\/|$)/i.test(url.pathname)) return true;
+    } catch { /* 非 URL 的模板片段无导航目标 */ }
+  }
+  return false;
+}
+
+// 属性顺序与外观类名不参与判定，同一元素的 id、角色和选中状态必须匹配。
+function scanAdmin(text, errors) {
+  const nodes = [...text.matchAll(/<([a-z][\w-]*)\b([^>]*)>/gi)].map(([, tag, attrs]) => ({
+    tag: tag.toLowerCase(),
+    ...Object.fromEntries([...attrs.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/gs)].map(([, key, , value]) => [key, value]))
+  }));
+  const requireNode = (expected, label) => {
+    if (!nodes.some(node => Object.entries(expected).every(([key, value]) => node[key] === value))) {
+      errors.push(ADMIN_PAGE + ' 缺少' + label);
+    }
+  };
+  requireNode({ tag: 'base', href: '../../' }, '后台站点根路径');
+  requireNode({ tag: 'body', 'data-site-page': 'admin' }, '后台页面标识');
+  requireNode({ tag: 'meta', name: 'robots', content: 'noindex,nofollow,noarchive' }, '禁止索引设置');
+  requireNode({ tag: 'meta', name: 'referrer', content: 'same-origin' }, '同源引荐策略');
+  const meta = key => nodes.find(n => n.tag === 'meta' && n['http-equiv']?.toLowerCase() === key)?.content;
+  if (!meta('cache-control')?.toLowerCase().split(',').some(value => value.trim() === 'no-store')) {
+    errors.push(ADMIN_PAGE + ' 缺少禁缓存设置');
+  }
+  const policy = (meta('content-security-policy') || '').split(';').map(rule => rule.trim().replace(/\s+/g, ' '));
+  for (const rule of ["default-src 'self'", "script-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'none'"]) {
+    if (!policy.includes(rule)) errors.push(ADMIN_PAGE + ' 缺少内容安全策略 ' + rule);
+  }
+  for (const file of ['site/css/shard-theme.css', 'site/css/wipe.css', ADMIN_CSS]) {
+    requireNode({ tag: 'link', rel: 'stylesheet', href: file + '?v=' + SHARD_VERSION }, '样式 ' + file + '?v=' + SHARD_VERSION);
+  }
+  requireNode({ tag: 'script', src: 'site/boot.js?v=' + SHARD_VERSION }, '主题初始化脚本');
+  requireNode({ tag: 'script', type: 'module', src: 'site/js/shell/shell.js?v=' + SHARD_VERSION }, 'SHARD 导航模块');
+  if (!nodes.some(n => n.tag === 'script' && n.type === 'module' && n.src?.split('?')[0] === 'admin/messages/app.js')) errors.push(ADMIN_PAGE + ' 缺少后台入口模块');
+  for (const node of nodes) {
+    if (/(?:^|\/)(?:admin\.css|portal\.css|brand\.css|site-shell\.js)(?:[?#]|$)/i.test(node.href || node.src || '')) {
+      errors.push(ADMIN_PAGE + ' 不得加载旧外壳 ' + (node.href || node.src));
+    }
+  }
+  requireNode({ tag: 'form', id: 'loginForm' }, '登录表单');
+  requireNode({ role: 'tablist' }, '后台标签栏');
+  for (const id of ['websiteChanges', 'maintenance', 'messages']) {
+    requireNode({ role: 'tab', id: id + 'Tab', 'aria-controls': id + 'Panel', 'aria-selected': String(id === 'websiteChanges') }, '正确选中状态的标签 ' + id);
+    requireNode({ role: 'tabpanel', id: id + 'Panel', 'aria-labelledby': id + 'Tab' }, '对应面板 ' + id);
+  }
+}
+
 export function scanHtml(text, file = '<html>', ctx = {}) {
   const errors = [], warnings = [];
   const norm = file.replace(/\\/g, '/');
-  const refs = [...text.matchAll(/(?:href|src)\s*=\s*"([^"]+)"/g)].map(m => m[1]);
+  text = text.replace(/<!--[\s\S]*?-->/g, '');
+  if (norm === ADMIN_PAGE) scanAdmin(text, errors);
+  else if (!norm.startsWith('admin/') && linksToAdmin(text)) errors.push(file + ' 不得公开后台入口');
+  const refs = [...text.matchAll(/(?:href|src)\s*=\s*["']([^"']+)["']/g)].map(m => m[1]);
   const hasShardMarker = /data-sd-page|class="[^"]*\bsd-top\b/.test(text);
   const needsTheme = ctx.requireTheme ?? (SHARD_PAGES.includes(norm) || hasShardMarker);
   if (needsTheme && !refs.some(r => r.includes('site/css/shard-theme.css'))) errors.push(`${file}: 未引用 site/css/shard-theme.css?v=${SHARD_VERSION}`);
@@ -214,16 +279,24 @@ export async function checkShardStyle({ root = path.resolve(path.dirname(fileURL
   const rel = f => path.relative(root, f).replace(/\\/g, '/');
   const add = r => { errors.push(...r.errors); warnings.push(...r.warnings); };
   const cssFiles = files ? files.filter(f => f.endsWith('.css')) : await walk(path.join(root, 'site', 'css'), '.css');
+  const includeAdmin = !files && await expectsAdmin(root);
+  if (includeAdmin) cssFiles.push(path.join(root, ADMIN_CSS));
   for (const f of cssFiles) {
     const r = rel(f);
-    if (FROZEN_LEGACY.some(p => r === p || (p.endsWith('/') && r.startsWith(p)))) { warnings.push(`${r}: 属于被日报导出或后台消费的旧样式，已跳过`); continue; }
-    add(scanCss(await readText(f), r, { definedTokens, gated: GATED.includes(r), noHex: NO_HEX.includes(r) }));
+    if (FROZEN_LEGACY.some(p => r === p || (p.endsWith('/') && r.startsWith(p)))) { warnings.push(r + ': 属于日报导出样式，已跳过'); continue; }
+    if (!(await exists(f))) { errors.push(r + ': 样式不存在'); continue; }
+    const css = await readText(f);
+    const tokens = r === ADMIN_CSS ? new Set(definedTokens) : definedTokens;
+    if (r === ADMIN_CSS) {
+      for (const m of stripComments(css).matchAll(/(--[\w-]+)\s*:/g)) tokens.add(m[1]);
+    }
+    add(scanCss(css, r, { definedTokens: tokens, gated: GATED.includes(r), noHex: NO_HEX.includes(r) }));
   }
-  const htmlFiles = files ? files.filter(f => f.endsWith('.html')) : [...new Set([...SHARD_PAGES.map(p => path.join(root, p)), ...await pageCandidates(root)])];
+  const required = includeAdmin ? [...SHARD_PAGES, ADMIN_PAGE] : SHARD_PAGES;
+  const htmlFiles = files ? files.filter(f => f.endsWith('.html')) : [...new Set([...required.map(p => path.join(root, p)), ...await pageCandidates(root)])];
   for (const f of htmlFiles) {
     const r = rel(f);
     if (!(await exists(f))) { errors.push(`${r}: 页面不存在`); continue; }
-    if (r.startsWith('admin/')) continue;
     add(scanHtml(await readText(f), r, { requireTheme: EXEMPT_SHARD_REF.includes(r) ? false : undefined, cssCtx: { definedTokens } }));
   }
   if (!files) {

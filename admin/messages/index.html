@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="shard-live" data-theme="day">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,84 +9,117 @@
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://etkjbxfdwmhqmuyzpttq.supabase.co; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
-  <meta name="theme-color" content="#f5f2ef">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://etkjbxfdwmhqmuyzpttq.supabase.co; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="theme-color" content="#F4F6FF">
   <title>网站管理 · Springhues</title>
   <link rel="icon" type="image/png" href="brand-assets/springhues-logo.png">
-  <link rel="stylesheet" href="portal.css?v=20261017-moon-v1">
-  <link rel="stylesheet" href="admin/messages/admin.css?v=20260825-admin-v3">
-  <link rel="stylesheet" href="brand.css?v=20261017-moon-v1">
-  <script defer src="site-shell.js?v=20261017-unified"></script>
+  <script src="site/boot.js?v=20261018-shard-v4"></script>
+  <link rel="stylesheet" href="site/css/shard-theme.css?v=20261018-shard-v4">
+  <link rel="stylesheet" href="site/css/wipe.css?v=20261018-shard-v4">
+  <link rel="stylesheet" href="admin/messages/pages-admin.css?v=20261018-shard-v4">
+  <script type="module" src="site/js/shell/shell.js?v=20261018-shard-v4"></script>
+  <script type="module" src="admin/messages/app.js?v=20270101-shard"></script>
 </head>
-<body data-site-page="admin">
-  <div class="paper-grain" aria-hidden="true"></div>
-  <header class="portal-header shell">
-    <a class="portal-brand" href="./" aria-label="Springhues 首页">
-      <span class="brand-logo" aria-hidden="true"><img src="brand-assets/springhues-logo.png" alt=""></span>
-      <span><b>Springhues</b><small>MESSAGE ADMIN</small></span>
-    </a>
-    <p class="admin-private-label">仅限管理员</p>
-  </header>
-
-  <main class="admin-main shell">
-    <section class="admin-login" id="loginPanel" aria-labelledby="loginTitle">
-      <p class="form-eyebrow">PRIVATE CONSOLE</p>
-      <h1 id="loginTitle">网站管理</h1>
-      <p>使用已授权的 Supabase 管理员账号登录。</p>
-      <form id="loginForm" class="login-form" novalidate>
-        <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
-        <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
-        <button type="submit">登录后台 <span aria-hidden="true">→</span></button>
-        <p class="admin-status" id="loginStatus" role="status" aria-live="polite"></p>
+<body data-site-page="admin" data-sd-title="网站管理" data-sd-title-en="Admin">
+  <main id="main" class="sd-page" tabindex="-1">
+    <section id="loginPanel" class="sign-in sd-wrap" aria-labelledby="loginTitle" data-sd-reveal="0">
+      <div class="sign-in-cover" aria-hidden="true">
+        <picture>
+          <source media="(max-width: 740px)" srcset="assets/hero/web/hero-960.webp">
+          <img src="assets/hero/web/hero-p-1080.webp" width="1080" height="1540" alt="" fetchpriority="high">
+        </picture>
+        <span>Springhues</span>
+      </div>
+      <form id="loginForm" method="post" novalidate>
+        <p class="sd-eyebrow" aria-hidden="true">Sign in</p>
+        <h1 id="loginTitle">管理员登录</h1>
+        <div class="sd-field">
+          <label for="loginEmail">邮箱</label>
+          <input id="loginEmail" class="sd-input" name="email" type="email" autocomplete="username"
+                 autocapitalize="none" spellcheck="false" placeholder="name@example.com" required>
+        </div>
+        <div class="sd-field">
+          <label for="loginPassword">密码</label>
+          <div class="password-input">
+            <input id="loginPassword" class="sd-input" name="password" type="password"
+                   autocomplete="current-password" placeholder="输入密码" required>
+            <button id="passwordToggle" type="button" aria-controls="loginPassword" aria-label="显示密码" aria-pressed="false" disabled>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M2 12Q6 5 12 5T22 12Q18 19 12 19T2 12Z"/>
+                <circle cx="12" cy="12" r="3"/>
+                <path class="eye-slash" d="M3 3L21 21"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <button id="loginSubmit" class="sd-btn" type="submit" disabled>
+          <span id="loginLabel">登录后台</span>
+          <svg viewBox="0 0 32 20" width="32" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M0 10H30L21 1M30 10L21 19"/></svg>
+        </button>
+        <p class="admin-status" id="loginStatus" role="status" aria-live="polite">正在检查登录状态…</p>
+        <noscript>请启用 JavaScript 后刷新页面。</noscript>
       </form>
     </section>
 
-    <section class="admin-dashboard" id="dashboard" aria-labelledby="dashboardTitle" hidden>
-      <div class="dashboard-heading">
-        <div><p class="form-eyebrow">PRIVATE CONSOLE</p><h1 id="dashboardTitle">网站管理</h1></div>
-        <div class="session-actions"><span id="sessionEmail"></span><button id="logoutButton" type="button">退出登录</button></div>
+    <section id="dashboard" class="sd-wrap" aria-labelledby="dashboardTitle" hidden>
+      <header class="console-head">
+        <div>
+          <p class="sd-eyebrow" aria-hidden="true">Dashboard</p>
+          <h1 id="dashboardTitle" tabindex="-1">网站管理</h1>
+        </div>
+        <div class="session-actions">
+          <span id="sessionEmail"></span>
+          <button id="logoutButton" type="button" class="sd-chip">退出登录</button>
+        </div>
+      </header>
+
+      <div id="adminTabs" role="tablist" aria-label="管理员功能">
+        <button id="websiteChangesTab" type="button" role="tab" aria-selected="true" aria-controls="websiteChangesPanel" data-tab="website">网站日志</button>
+        <button id="maintenanceTab" type="button" role="tab" aria-selected="false" aria-controls="maintenancePanel" tabindex="-1" data-tab="maintenance">运维记录</button>
+        <button id="messagesTab" type="button" role="tab" aria-selected="false" aria-controls="messagesPanel" tabindex="-1" data-tab="messages">留言审核</button>
       </div>
 
-      <div class="admin-tabs" id="adminTabs" role="tablist" aria-label="管理员功能">
-        <button id="websiteChangesTab" class="active" type="button" role="tab" aria-selected="true" aria-controls="websiteChangesPanel" data-tab="website">日志</button>
-        <button id="maintenanceTab" type="button" role="tab" aria-selected="false" aria-controls="maintenancePanel" tabindex="-1" data-tab="maintenance">运维</button>
-        <button id="messagesTab" type="button" role="tab" aria-selected="false" aria-controls="messagesPanel" tabindex="-1" data-tab="messages">留言审核与回复</button>
-      </div>
-
-      <section class="admin-tab-panel" id="websiteChangesPanel" role="tabpanel" aria-labelledby="websiteChangesTab">
-        <div class="panel-heading"><div><p class="form-eyebrow">CHANGE LOG</p><h2>日志</h2></div><p>自动汇总每日网站修改，仅供管理员查看。</p></div>
-        <p class="admin-status queue-status" id="websiteChangesStatus" role="status" aria-live="polite"></p>
-        <nav class="log-date-nav" id="websiteDateNav" aria-label="按日期浏览日志" hidden>
+      <section id="websiteChangesPanel" role="tabpanel" aria-labelledby="websiteChangesTab">
+        <h2 class="sd-sr">网站日志</h2>
+        <p class="admin-status" id="websiteChangesStatus" role="status" aria-live="polite"></p>
+        <nav id="websiteDateNav" aria-label="按日期浏览日志" hidden>
           <button id="websiteDateLatest" type="button">最新</button>
           <button id="websiteDateNewer" type="button" disabled>较新</button>
-          <div class="log-date-buttons" id="websiteDateButtons"></div>
-          <button id="websiteDateOlder" type="button">更早</button>
+          <div id="websiteDateButtons"></div>
+          <button id="websiteDateOlder" type="button" disabled>更早</button>
         </nav>
-        <div class="admin-log-list" id="websiteChangesList"></div>
+        <div id="websiteChangesList" class="records"></div>
       </section>
 
-      <section class="admin-tab-panel" id="maintenancePanel" role="tabpanel" aria-labelledby="maintenanceTab" hidden>
-        <div class="panel-heading"><div><p class="form-eyebrow">OPERATIONS</p><h2>运维</h2></div><p>发布、健康检查、补跑、修正和本地产物维护记录。</p></div>
-        <p class="admin-status queue-status" id="maintenanceStatus" role="status" aria-live="polite"></p>
-        <div class="admin-log-list" id="maintenanceList"></div>
-        <button class="admin-load-more" id="maintenanceLoadMore" type="button" hidden>加载更多</button>
+      <section id="maintenancePanel" role="tabpanel" aria-labelledby="maintenanceTab" hidden>
+        <h2 class="sd-sr">运维记录</h2>
+        <p class="admin-status" id="maintenanceStatus" role="status" aria-live="polite"></p>
+        <div id="maintenanceList" class="records"></div>
+        <button class="sd-btn more" id="maintenanceLoadMore" type="button" hidden>加载更多</button>
       </section>
 
-      <section class="admin-tab-panel" id="messagesPanel" role="tabpanel" aria-labelledby="messagesTab" hidden>
-        <div class="panel-heading"><div><p class="form-eyebrow">MODERATION QUEUE</p><h2>留言审核与回复</h2></div><p>保持原有审核、批准、拒绝与回复流程。</p></div>
-        <div class="filter-bar" id="filterBar" role="group" aria-label="按审核状态筛选">
-          <button class="active" type="button" data-status="pending">待审核</button>
-          <button type="button" data-status="approved">已批准</button>
-          <button type="button" data-status="rejected">已拒绝</button>
-          <button type="button" data-status="all">全部</button>
+      <section id="messagesPanel" role="tabpanel" aria-labelledby="messagesTab" hidden>
+        <h2 class="sd-sr">留言审核与回复</h2>
+        <div id="filterBar" role="group" aria-label="按审核状态筛选">
+          <button type="button" data-status="pending" aria-pressed="true">待审核</button>
+          <button type="button" data-status="approved" aria-pressed="false">已批准</button>
+          <button type="button" data-status="rejected" aria-pressed="false">已拒绝</button>
+          <button type="button" data-status="all" aria-pressed="false">全部</button>
         </div>
-        <p class="admin-status queue-status" id="queueStatus" role="status" aria-live="polite">正在读取审核队列…</p>
-        <div class="admin-message-list" id="adminMessageList"></div>
-        <button class="admin-load-more" id="adminLoadMore" type="button" hidden>加载更多</button>
+        <p class="admin-status" id="queueStatus" role="status" aria-live="polite"></p>
+        <div id="adminMessageList" class="records"></div>
+        <button class="sd-btn more" id="adminLoadMore" type="button" hidden>加载更多</button>
       </section>
     </section>
-  </main>
 
-  <script type="module" src="admin/messages/app.js?v=20260825-admin-v3"></script>
+    <dialog id="withdrawDialog" aria-labelledby="withdrawTitle" aria-describedby="withdrawNote">
+      <h2 id="withdrawTitle" class="sd-h2">撤回这条回复？</h2>
+      <p id="withdrawNote">已保存的回复将被删除，留言和审核状态会保留。</p>
+      <form method="dialog">
+        <button class="sd-chip" value="cancel" autofocus>取消</button>
+        <button class="sd-btn sd-btn--blade" value="confirm">确认撤回</button>
+      </form>
+    </dialog>
+  </main>
 </body>
 </html>

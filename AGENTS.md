@@ -35,7 +35,7 @@ Springhues 个人作品站与双频道日报部署于 `https://springhues.com`�
 
 | 路径 | 作用与约束 |
 | --- | --- |
-| `index.html`、`site/`、`assets/`、`scripts/build-hero-assets.mjs` | SHARD 首页与子页面共享外壳。作品清单在 `site/works.json`，首页只展示已到 publishAt 的最新归档。保留后台使用的 `portal.css`、`site-shell.js` |
+| `index.html`、`site/`、`assets/`、`scripts/build-hero-assets.mjs` | SHARD 首页与子页面共享外壳。作品清单在 `site/works.json`，首页只展示已到 publishAt 的最新归档。保留日报导出依赖的 `site-shell.js`、`brand.css` |
 | `works/`、`updates/` | 站内作品与软件更新清单。更新版本、链接或安装包时按交接手册核验发布资产 |
 | `config/` | 日报来源注册表与执行策略。公开镜像排除 `daily-execution-policy.json` |
 | `vendor/lenis/`、`vendor/three/` | 本地托管的滚动和三维渲染库。保留许可证、LF 换行与第三方声明中的校验值 |
@@ -52,7 +52,7 @@ Springhues 个人作品站与双频道日报部署于 `https://springhues.com`�
 | `artifacts/operations/` | 当天状态、账本、审计、冻结清单、readiness、渲染和健康证据；不得清理未完成运行 |
 | `scripts/`、`scripts/lib/` | 运行状态、校验、发布、构建、健康与维护入口。共享时间、文件、浏览器与更新清单逻辑在 `scripts/lib/`，详细命令见手册 |
 | `data/embedded.js`、`dist/` | 分别由 build-embedded.mjs、build-site.mjs 生成，禁止手改。build-site 会先递归删除并重建目标 dist，已有产物或活动制作时用含待验改动的隔离工作树 |
-| `messages/`、`admin/messages/`、`privacy/`、`supabase/` | 公开留言、无公开入口的后台、隐私说明和服务端 |
+| `messages/`、`admin/messages/`、`privacy/`、`supabase/` | 公开留言、无公开入口的后台、隐私说明和服务端。后台复用 SHARD 外壳，专属样式放在 `admin/messages/pages-admin.css`，整个 `admin/` 排除于公开镜像 |
 | `offline-homepage-editor/` | 独立离线编辑器，仅浏览器本地保存，不自动修改正式首页 |
 | `.github/workflows/` | Pages 和日志工作流；推送 main 可触发生产部署 |
 | `.codex/`、`.tools/`、历史 HTML/PNG、`daily-brief-template-package/` | 本机配置、缓存或历史材料，不是每日生产入口 |

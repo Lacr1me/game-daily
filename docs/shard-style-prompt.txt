@@ -3,9 +3,10 @@
 2. site/css/shard-theme.css（跨页面共享样式，文件头有索引）
 
 执行方式：
-- 新页面从 docs/shard-style.md 第 9 节的“新页面最小模板”复制；只引入 site/css/shard-theme.css、site/css/wipe.css、site/boot.js、site/js/shell/shell.js（版本戳统一用 scripts/check-shard-style.mjs 导出的 SHARD_VERSION，当前为 20261018-shard-v4），页面专属样式放 site/css/pages-<名字>.css，选择器建议以 html.shard-live 开头（shard-theme.css 与 pages-daily.css 必须，脚本强制；留言 / 隐私等非日报页不强制，但新增规则请照做）。
+- 新页面从 docs/shard-style.md 第 9 节的“新页面最小模板”复制。引入 site/css/shard-theme.css、site/css/wipe.css、site/boot.js、site/js/shell/shell.js，版本戳统一用 scripts/check-shard-style.mjs 导出的 SHARD_VERSION，当前为 20261018-shard-v4。公开页面专属样式放 site/css/pages-<名字>.css。选择器建议以 html.shard-live 开头，shard-theme.css 与 pages-daily.css 必须遵守。
 - 只使用 .sd-* 组件类和 --sh-* / 语义 token（--bg --fg --surface --on-surface --blade --focus-ring --edge --muted --sd-*），不要写十六进制色值替代 token，不要复制粘贴 token 值。
-- 新页面在 site/js/shell/links.js 登记后，菜单和页脚会自动出现；页首、页脚、主题切换、擦屏过渡由外壳脚本提供，不要自己再写。
+- 公开页面按需在 site/js/shell/links.js 登记，页首、菜单、页脚、主题切换和擦屏过渡由外壳脚本提供。
+- 后台使用 data-site-page="admin" 和共享外壳，不在公开链接表登记。专属样式放 admin/messages/pages-admin.css，与后台脚本一起排除于公开镜像。保留登录鉴权、内容安全策略、禁止索引和禁止缓存设置。
 - 主题键沿用 localStorage 的 springhues.home.theme（day / night），默认跟随系统；不要新增存储键。
 
 硬约束（违反即返工）：

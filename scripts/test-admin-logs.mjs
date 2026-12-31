@@ -227,8 +227,13 @@ assert(!/sourceKey:\s*item\.source_key/u.test(edgeFunction), "读取接口不得
 assert(supabaseConfig.includes("[functions.manage-admin-logs]") && supabaseConfig.includes("verify_jwt = false"));
 
 assert(adminHtml.includes('role="tablist"') && adminHtml.includes('id="websiteChangesPanel"') && adminHtml.includes('id="maintenancePanel"'));
-assert(adminHtml.includes('id="websiteChangesTab" class="active"') && adminHtml.includes('data-tab="website">日志</button>'));
-assert(adminHtml.includes('data-tab="maintenance">运维</button>') && adminHtml.includes('id="messagesPanel" role="tabpanel" aria-labelledby="messagesTab" hidden'));
+for (const [id, tab] of [["websiteChanges", "website"], ["maintenance", "maintenance"], ["messages", "messages"]]) {
+  const control = adminHtml.match(new RegExp(`<button[^>]*id="${id}Tab"[^>]*>`))?.[0] || "";
+  const panel = adminHtml.match(new RegExp(`<section[^>]*id="${id}Panel"[^>]*>`))?.[0] || "";
+  assert(control.includes(`data-tab="${tab}"`) && control.includes(`aria-selected="${tab === "website"}"`));
+  assert(panel.includes('role="tabpanel"') && panel.includes(`aria-labelledby="${id}Tab"`));
+  assert.equal(/\bhidden\b/.test(panel), tab !== "website");
+}
 assert(adminHtml.includes('id="websiteDateNav"') && adminHtml.includes('id="websiteDateOlder"'));
 assert(!adminHtml.includes('id="websiteChangesLoadMore"'), "日志面板不得保留加载更多按钮");
 assert(adminApp.includes('activateTab("website"') && adminApp.includes("!messagesLoaded"));

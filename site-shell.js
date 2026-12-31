@@ -4,7 +4,7 @@
   const page = document.body.dataset.sitePage;
   if (!page) return;
   const root = new URL('.', document.currentScript.src);
-  const titles = { game:'游戏日报', minsheng:'民生日报', messages:'留言簿', privacy:'隐私说明', admin:'网站管理' };
+  const titles = { game:'游戏日报', minsheng:'民生日报', messages:'留言簿', privacy:'隐私说明' };
   const paths = {
     grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     bookmark:'<path d="M6 3h12v18l-6-4-6 4z"/>',
@@ -56,8 +56,8 @@
   const main=document.querySelector('main');
   if(main){if(!main.id)main.id='pageContent';main.tabIndex=-1;const skip=document.createElement('a');skip.className='ui-skip';skip.href='#'+main.id;skip.textContent='跳到正文';document.body.prepend(skip);}
   document.body.prepend(rail);document.body.classList.add('has-site-rail');
-  const header=document.querySelector('body > .site-bar, body > .portal-header');
-  if(header){const crumbs=document.createElement('div');crumbs.className='ui-breadcrumb';crumbs.append(icon(page==='admin'?'shield':'spark'));const homeLink=document.createElement('a');homeLink.href=root.pathname;homeLink.textContent='Springhues';const slash=document.createElement('span');slash.textContent='/';const title=document.createElement('b');title.textContent=titles[page];crumbs.append(homeLink,slash,title);header.prepend(crumbs);}
+  const header=document.querySelector('body > .site-bar');
+  if(header){const crumbs=document.createElement('div');crumbs.className='ui-breadcrumb';crumbs.append(icon('spark'));const homeLink=document.createElement('a');homeLink.href=root.pathname;homeLink.textContent='Springhues';const slash=document.createElement('span');slash.textContent='/';const title=document.createElement('b');title.textContent=titles[page];crumbs.append(homeLink,slash,title);header.prepend(crumbs);}
   const archive=document.querySelector('.archive-trigger');
   if(archive){archive.querySelector('span:first-child')?.replaceChildren(icon('calendar'));archive.querySelector('i')?.replaceChildren(icon('chevron'));}
   document.querySelector('#closeArchive')?.replaceChildren(icon('close'));

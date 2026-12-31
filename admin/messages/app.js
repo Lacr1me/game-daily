@@ -4,6 +4,12 @@ import { AdminAuth, AdminLogsApi, AdminMessagesApi, AdminRequestError } from "./
 const loginPanel = document.querySelector("#loginPanel");
 const loginForm = document.querySelector("#loginForm");
 const loginStatus = document.querySelector("#loginStatus");
+const email = document.querySelector("#loginEmail");
+const password = document.querySelector("#loginPassword");
+const toggle = document.querySelector("#passwordToggle");
+const submit = document.querySelector("#loginSubmit");
+const loginLabel = document.querySelector("#loginLabel");
+const withdrawDialog = document.querySelector("#withdrawDialog");
 const dashboard = document.querySelector("#dashboard");
 const sessionEmail = document.querySelector("#sessionEmail");
 const logoutButton = document.querySelector("#logoutButton");
@@ -34,8 +40,11 @@ const logStates = {
 logStates.website.pages = [];
 logStates.website.pageIndex = -1;
 
+// <base> 指向站点根目录，跳转链接需保留当前后台路径。
+const skip = document.querySelector(".sd-skip");
+if (skip) skip.href = new URL("#main", document.URL).href;
+
 if (!configured) {
-  loginForm.querySelector("button").disabled = true;
   setStatus(loginStatus, "后台登录尚未完成部署配置。", "error");
 } else {
   auth.session().then((session) => session ? openDashboard(session) : showLogin()).catch((error) => {
@@ -43,21 +52,49 @@ if (!configured) {
   });
 }
 
+function displayPassword(visible) {
+  password.type = visible ? "text" : "password";
+  toggle.setAttribute("aria-pressed", String(visible));
+}
+
+function loginBusy(busy) {
+  loginForm.setAttribute("aria-busy", String(busy));
+  submit.disabled = toggle.disabled = busy;
+  email.readOnly = password.readOnly = busy;
+  loginLabel.textContent = busy ? "正在登录…" : "登录后台";
+}
+
+toggle.addEventListener("click", () => displayPassword(password.type === "password"));
+loginForm.addEventListener("input", (event) => {
+  event.target.removeAttribute("aria-invalid");
+  event.target.removeAttribute("aria-describedby");
+  setStatus(loginStatus, "", "");
+});
+
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!configured) return;
-  const button = loginForm.querySelector("button");
-  button.disabled = true;
-  setStatus(loginStatus, "正在登录…", "loading");
+  if (!configured || submit.disabled) return;
+  const invalid = [email, password].find(field => !field.validity.valid);
+  if (invalid) {
+    invalid.setAttribute("aria-invalid", "true");
+    invalid.setAttribute("aria-describedby", "loginStatus");
+    setStatus(loginStatus, invalid === email ? "请输入有效的邮箱地址。" : "请输入密码。", "error");
+    invalid.focus();
+    return;
+  }
+  loginBusy(true);
+  displayPassword(false);
+  setStatus(loginStatus, "", "");
   try {
-    const data = new FormData(loginForm);
-    const session = await auth.signIn(data.get("email"), data.get("password"));
-    loginForm.reset();
+    const session = await auth.signIn(email.value, password.value);
     await openDashboard(session);
   } catch (error) {
-    setStatus(loginStatus, error?.message || "登录失败，请稍后重试。", "error");
-  } finally {
-    button.disabled = false;
+    loginBusy(false);
+    const failed = error instanceof AdminRequestError && [400, 401].includes(error.status);
+    setStatus(loginStatus, failed ? error.message : "暂时无法登录，请稍后重试。", "error");
+    password.setAttribute("aria-describedby", "loginStatus");
+    password.focus();
+    password.select();
   }
 });
 
@@ -90,9 +127,15 @@ filterBar.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-status]");
   if (!button || button.dataset.status === activeStatus || loading) return;
   activeStatus = button.dataset.status;
-  filterBar.querySelectorAll("button").forEach((item) => item.classList.toggle("active", item === button));
+  updateFilters();
   loadMessages({ reset: true });
 });
+
+function updateFilters() {
+  filterBar.querySelectorAll("button").forEach(item => {
+    item.setAttribute("aria-pressed", String(item.dataset.status === activeStatus));
+  });
+}
 
 loadMore.addEventListener("click", () => loadMessages());
 websiteDateLatest.addEventListener("click", () => {
@@ -105,16 +148,24 @@ websiteDateNewer.addEventListener("click", () => {
 websiteDateOlder.addEventListener("click", () => loadOlderWebsitePage());
 
 async function openDashboard(session) {
+  loginForm.reset();
+  displayPassword(false);
   loginPanel.hidden = true;
   dashboard.hidden = false;
   sessionEmail.textContent = session.user.email || "管理员";
   activateTab("website", { load: false });
+  document.querySelector("#dashboardTitle").focus();
   await loadWebsitePage({ reset: true });
 }
 
 function showLogin(message = "", state = "success") {
+  if (withdrawDialog.open) withdrawDialog.close("cancel");
   dashboard.hidden = true;
   loginPanel.hidden = false;
+  loginBusy(false);
+  displayPassword(false);
+  activeStatus = "pending";
+  updateFilters();
   sessionEmail.textContent = "";
   list.replaceChildren();
   loadMore.hidden = true;
@@ -123,13 +174,13 @@ function showLogin(message = "", state = "success") {
   messagesLoaded = false;
   for (const state of Object.values(logStates)) resetLogState(state);
   setStatus(loginStatus, message, message ? state : "");
+  if (message) email.focus();
 }
 
 function activateTab(name, { load = true } = {}) {
   if (!new Set(["website", "maintenance", "messages"]).has(name)) return;
   adminTabs.querySelectorAll("button[data-tab]").forEach((button) => {
     const selected = button.dataset.tab === name;
-    button.classList.toggle("active", selected);
     button.setAttribute("aria-selected", String(selected));
     button.tabIndex = selected ? 0 : -1;
     document.querySelector(`#${button.getAttribute("aria-controls")}`).hidden = !selected;
@@ -144,6 +195,7 @@ async function loadMessages({ reset = false } = {}) {
   if (loading) return;
   loading = true;
   loadMore.disabled = true;
+  filterBar.setAttribute("aria-busy", "true");
   if (reset) {
     list.replaceChildren();
     nextCursor = null;
@@ -154,30 +206,37 @@ async function loadMessages({ reset = false } = {}) {
     result.items.forEach((item) => list.append(createMessageCard(item)));
     nextCursor = result.nextCursor;
     messagesLoaded = true;
+    loadMore.textContent = "加载更多";
     loadMore.hidden = !nextCursor;
     setStatus(queueStatus, list.children.length ? `共显示 ${list.children.length} 条留言` : "当前筛选下没有留言。", "success");
   } catch (error) {
-    if (!handleAdminError(error, queueStatus)) loadMore.hidden = true;
+    if (!handleAdminError(error, queueStatus)) {
+      loadMore.textContent = "重试";
+      loadMore.hidden = false;
+    }
   } finally {
     loading = false;
     loadMore.disabled = false;
+    filterBar.setAttribute("aria-busy", "false");
   }
 }
 
 function createMessageCard(item) {
   const article = document.createElement("article");
   article.className = "admin-message-card";
+  article.tabIndex = -1;
   article.dataset.id = item.id;
 
   const heading = document.createElement("header");
   const identity = document.createElement("div");
-  const nickname = document.createElement("h2");
+  const nickname = document.createElement("h3");
   const createdAt = document.createElement("time");
   const badge = document.createElement("span");
   nickname.textContent = item.nickname;
   createdAt.dateTime = item.createdAt;
   createdAt.textContent = formatBeijingTime(item.createdAt);
-  badge.className = `status-badge ${item.status}`;
+  badge.className = "sd-tag";
+  badge.dataset.status = item.status;
   badge.textContent = statusLabel(item.status);
   identity.append(nickname, createdAt);
   heading.append(identity, badge);
@@ -193,20 +252,36 @@ function createMessageCard(item) {
   replyTitle.textContent = "Springhues 回复";
   replyCounter.textContent = `${Array.from(item.reply?.content || "").length}/500`;
   textarea.maxLength = 500;
+  textarea.className = "sd-input";
   textarea.rows = 4;
   textarea.value = item.reply?.content || "";
   textarea.addEventListener("input", () => { replyCounter.textContent = `${Array.from(textarea.value).length}/500`; });
-  replyLabel.className = "admin-reply-field";
+  replyLabel.className = "sd-field";
   replyLabel.append(replyTitle, replyCounter, textarea);
 
   const actions = document.createElement("div");
   actions.className = "admin-card-actions";
   actions.append(
-    actionButton("保存回复", "primary", () => updateCard(article, { id: item.id, reply: textarea.value })),
-    actionButton("撤回回复", "quiet", () => updateCard(article, { id: item.id, reply: null }), !item.reply),
+    actionButton("保存回复", "save-reply", () => {
+      if (!textarea.value.trim()) {
+        setStatus(cardStatus, "请填写回复内容。", "error");
+        textarea.focus();
+        return;
+      }
+      updateCard(article, { id: item.id, reply: textarea.value });
+    }),
+    actionButton("撤回回复", "withdraw-reply", () => {
+      withdrawDialog.returnValue = "cancel";
+      withdrawDialog.addEventListener("close", () => {
+        if (withdrawDialog.returnValue === "confirm" && article.isConnected) {
+          updateCard(article, { id: item.id, reply: null });
+        }
+      }, { once: true });
+      withdrawDialog.showModal();
+    }, !item.reply),
     actionButton("批准", "approve", () => updateCard(article, { id: item.id, status: "approved" }), item.status === "approved"),
     actionButton("拒绝", "reject", () => updateCard(article, { id: item.id, status: "rejected" }), item.status === "rejected"),
-    actionButton("恢复待审核", "quiet", () => updateCard(article, { id: item.id, status: "pending" }), item.status === "pending")
+    actionButton("恢复待审核", "pending", () => updateCard(article, { id: item.id, status: "pending" }), item.status === "pending")
   );
   const cardStatus = document.createElement("p");
   cardStatus.className = "admin-status card-status";
@@ -328,7 +403,6 @@ function renderWebsitePage(page) {
     button.textContent = formatNavigationDate(date);
     button.dataset.date = date;
     button.setAttribute("aria-current", index === 0 ? "date" : "false");
-    button.classList.toggle("active", index === 0);
     button.addEventListener("click", () => focusWebsiteLog(date, button));
     websiteDateButtons.append(button);
   });
@@ -346,12 +420,12 @@ function renderWebsitePage(page) {
 function focusWebsiteLog(date, selectedButton) {
   websiteDateButtons.querySelectorAll("button").forEach((button) => {
     const selected = button === selectedButton;
-    button.classList.toggle("active", selected);
     button.setAttribute("aria-current", selected ? "date" : "false");
   });
   const card = [...logStates.website.list.children].find((item) => item.dataset.logDate === date);
   if (!card) return;
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  card.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "start" });
   card.focus({ preventScroll: true });
 }
 
@@ -382,7 +456,8 @@ function createLogCard(item) {
   title.textContent = item.title;
   time.dateTime = item.occurredAt;
   time.textContent = formatBeijingTime(item.occurredAt);
-  badge.className = `log-status-badge ${item.status}`;
+  badge.className = "sd-tag";
+  badge.dataset.status = item.status;
   badge.textContent = logStatusLabel(item.status);
   identity.append(title, time);
   header.append(identity);
@@ -429,7 +504,8 @@ function createLogItemList(value) {
 function actionButton(label, variant, action, disabled = false) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = variant;
+  button.className = variant === "save-reply" ? "sd-btn" : "sd-chip";
+  button.dataset.action = variant;
   button.textContent = label;
   button.disabled = disabled;
   button.dataset.defaultDisabled = String(disabled);
@@ -439,15 +515,24 @@ function actionButton(label, variant, action, disabled = false) {
 
 async function updateCard(article, input) {
   const status = article.querySelector(".card-status");
+  const action = document.activeElement?.dataset.action;
   setCardBusy(article, true);
   setStatus(status, "正在保存…", "loading");
   try {
     const result = await api.update(input);
+    if (!article.isConnected) return;
+    const restoreFocus = document.activeElement === document.body || article.contains(document.activeElement);
     if (activeStatus !== "all" && result.item.status !== activeStatus) {
+      const next = article.nextElementSibling || article.previousElementSibling;
       article.remove();
+      if (restoreFocus) (next || filterBar.querySelector('[aria-pressed="true"]')).focus();
       setStatus(queueStatus, list.children.length ? `共显示 ${list.children.length} 条留言` : "当前筛选下没有留言。", "success");
     } else {
-      article.replaceWith(createMessageCard(result.item));
+      const replacement = createMessageCard(result.item);
+      article.replaceWith(replacement);
+      setStatus(replacement.querySelector(".card-status"), input.reply === null ? "回复已撤回。" : "已保存。", "success");
+      const control = replacement.querySelector(`[data-action="${action}"]:enabled`);
+      if (restoreFocus) (control || replacement).focus({ preventScroll: true });
     }
   } catch (error) {
     setCardBusy(article, false);

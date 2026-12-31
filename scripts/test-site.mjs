@@ -7,6 +7,7 @@ import { httpFallbackBase, tlsCertificateCode } from "./health-lib.mjs";
 import { SOURCE_POLICY_VERSION, assertPublishTime as assertMinshengPublishTime, validateMinsheng, validateMinshengSourceAudit } from "./minsheng-lib.mjs";
 import { requiredSourceLabels } from "./source-registry.mjs";
 import { validatePng3840 } from "./lib/fs-atomic.mjs";
+import { ADMIN_PAGE, linksToAdmin, scanHtml, SHARD_VERSION } from "./check-shard-style.mjs";
 
 const root = process.cwd();
 const civicManifest = await readJson("data/minsheng/index.json");
@@ -197,7 +198,23 @@ for (const id of ["worksWall", "civicLink", "gameLink"]) {
 }
 assert(portalHtml.includes('href="minsheng/"') && portalHtml.includes('href="game/"'), "首页须保留可直接访问的双频道链接");
 assert(portalHtml.includes('src="brand-assets/springhues-logo.png"') && !portalHtml.includes("character-hero"), "个人首页使用指定 Logo，不展示 OC 图片");
-assert(portalHtml.includes('site/css/tokens.css') && !portalHtml.includes('portal-data.js') && !/href=["'](?:\.\/)?admin\//.test(portalHtml), "新首页须引用 SHARD 样式、卸载旧门户脚本，且不公开后台入口");
+assert(portalHtml.includes('site/css/tokens.css') && !portalHtml.includes('portal-data.js') && !linksToAdmin(portalHtml), "新首页须引用 SHARD 样式、卸载旧门户脚本，且不公开后台入口");
+const adminHtml = await readFile(path.join(root, ADMIN_PAGE), "utf8");
+const adminErrors = html => scanHtml(html, ADMIN_PAGE).errors;
+const issues = adminErrors(adminHtml);
+assert(!issues.length, issues.join("\n"));
+for (const [value, replacement] of [["no-store", "invalid-no-store"], ["noindex", "index"], ["form-action 'none'", "form-action 'self'"], ["script-src 'self'", "script-src *"]]) {
+  assert(adminErrors(adminHtml.replace(value, replacement)).length, "后台保护缺失时应报错 " + value);
+}
+for (const retired of ["portal.css", "brand.css", "admin/messages/admin.css", "site-shell.js"]) {
+  const tag = retired.endsWith(".js") ? '<script src="' + retired + '?v=old"></script>' : '<link rel="stylesheet" href="' + retired + '?v=old">';
+  assert(adminErrors(adminHtml + tag).some(error => error.includes(retired)), "后台不得重新加载 " + retired);
+}
+assert(adminErrors(adminHtml.replace(/aria-selected=["']true["']/g, 'aria-selected="false"')).some(error => error.includes("websiteChanges")), "后台必须默认选中日志");
+assert(adminErrors(adminHtml.replace("site/css/wipe.css", "site/css/omitted.css")).some(error => error.includes("wipe.css")), "后台必须加载 SHARD 擦屏样式");
+for (const href of ["../../admin/messages/", "/admin/messages/", "https://springhues.com/admin/messages/"]) {
+  assert(linksToAdmin('<a href="' + href + '">入口</a>') && linksToAdmin(JSON.stringify({ href })), "公开页面和菜单不得出现 " + href);
+}
 await import("./test-portal-data.mjs");
 assert(gameHtml.includes('<a href="./">首页</a>') && civicHtml.includes('<a href="../">首页</a>'), "双频道导航入口必须统一命名为首页");
 assert(!gameHtml.includes("双频道首页") && !civicHtml.includes("双频道首页"), "频道导航不得继续显示双频道首页旧名称");
@@ -262,6 +279,7 @@ for (const file of ["index.html", "game/index.html", "minsheng/index.html", "sit
   assert(setMatch, 'sync-public-mirror.mjs 应定义 KEEP_SCRIPTS');
   const excluded = /const PRIVATE = \[([\s\S]*?)\];/.exec(mirrorSrc);
   assert(excluded?.[1].includes('"offline-homepage-editor"'), '公开前端镜像必须排除本地编辑器');
+  assert(excluded?.[1].includes('"admin"'), '公开前端镜像必须整体排除后台页面、样式和脚本');
   const keep = new Set([...setMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]));
   // 禁止测试联网。即使指定了镜像目录，预览也只能读取当前仓库的 HEAD。
   const preview = (...args) => spawnSync(process.execPath, ['scripts/sync-public-mirror.mjs', ...args], {
@@ -376,17 +394,17 @@ function assertThrows(callback, message) {
   assert(rejected, message);
 }
 function isSorted(editions) { return editions.every((edition, index) => index === 0 || editions[index - 1].date >= edition.date); }
-// 日报页与后台仍用旧外壳（日报导出器消费它们），留言/隐私页换成 SHARD 外壳。
-for (const [entry,page] of [["game/index.html","game"],["minsheng/index.html","minsheng"],["admin/messages/index.html","admin"]]) {
+// 仅双频道保留导出器依赖的原导航，后台单独按 SHARD 页面和私有访问要求验收。
+for (const [entry,page] of [["game/index.html","game"],["minsheng/index.html","minsheng"]]) {
   const html = await readFile(path.join(root,entry),"utf8");
   assert(html.includes('data-site-page="'+page+'"') && html.includes('site-shell.js?v=20261017-unified'), entry+" 缺少统一导航与主题入口");
+  assert(!linksToAdmin(html), entry+" 不得链接后台");
 }
-const { SHARD_VERSION } = await import("./check-shard-style.mjs");
 for (const [entry,page] of [["messages/index.html","messages"],["privacy/index.html","privacy"]]) {
   const html = await readFile(path.join(root,entry),"utf8");
   assert(html.includes('data-site-page="'+page+'"') && html.includes(`site/js/shell/shell.js?v=${SHARD_VERSION}`) && html.includes(`site/css/shard-theme.css?v=${SHARD_VERSION}`) && html.includes(`site/boot.js?v=${SHARD_VERSION}`), entry+" 缺少 SHARD 外壳入口");
   assert(!/site-shell\.js|brand\.css|portal\.css|site-rail/.test(html), entry+" 不得再引用旧外壳（侧栏 / 月影主题）");
-  assert(!/href=["'](?:\.\.?\/)?admin\//.test(html), entry+" 不得链接后台");
+  assert(!linksToAdmin(html), entry+" 不得链接后台");
 }
 for (const part of ["site/boot.js", "shard-theme.css", "wipe.css", "pages-daily.css", "site/js/shell/shell.js"]) {
   assert(gameHtml.includes(`${part}`) && civicHtml.includes(`${part}`), `日报页须引用 SHARD 外壳：${part}`);
@@ -394,7 +412,6 @@ for (const part of ["site/boot.js", "shard-theme.css", "wipe.css", "pages-daily.
 assert(gameHtml.includes(`site/boot.js?v=${SHARD_VERSION}`) && civicHtml.includes(`../site/boot.js?v=${SHARD_VERSION}`), "日报页外壳引用须带 SHARD_VERSION 戳");
 assert(gameHtml.includes('class="header-message-link" href="messages/"') && civicHtml.includes('class="header-message-link" href="../messages/"'), "日报页头留言入口保持不变");
 assert(civicHtml.includes('aligned-layout.css?v=20260825-aligned-layout') && civicHtml.includes('mobile-fix.css?v=20260824-download-png'), "民生日报须保留 aligned-layout.css 与 mobile-fix.css 引用");
-assert(!(await readFile(path.join(root,"admin/messages/index.html"),"utf8")).includes("shard"), "后台页不得引入 SHARD 外壳");
 // 日报页隔离：被导出器消费的文件里不得出现 SHARD 外壳（导出视觉不变）。
 for (const f of ["brand.css", "styles.css", "site-shell.js", "app.js", "minsheng/styles.css", "minsheng/mobile-fix.css", "minsheng/aligned-layout.css", "minsheng/message-link.css", "minsheng/app.js"]) {
   const text = await readFile(path.join(root,f),"utf8");

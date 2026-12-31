@@ -1,6 +1,6 @@
 # SHARD 风格规范（Springhues）
 
-适用对象：以后要改页面或新增页面的 AI 与人。共享样式在 `site/css/shard-theme.css`（文件头有索引），检查脚本在 `scripts/check-shard-style.mjs`，外壳脚本在 `site/js/shell/`。首页（`index.html` + `site/`）与子页面（`game/ minsheng/ messages/ privacy/`）同属这套风格。
+适用对象：以后要改页面或新增页面的 AI 与人。共享样式在 `site/css/shard-theme.css`（文件头有索引），检查脚本在 `scripts/check-shard-style.mjs`，外壳脚本在 `site/js/shell/`。首页、公开子页面和网站管理后台共用 SHARD 风格。后台不设公开入口。
 
 ## 0. 一键配置提示词
 
@@ -12,9 +12,10 @@
 2. site/css/shard-theme.css（跨页面共享样式，文件头有索引）
 
 执行方式：
-- 新页面从 docs/shard-style.md 第 9 节的“新页面最小模板”复制；只引入 site/css/shard-theme.css、site/css/wipe.css、site/boot.js、site/js/shell/shell.js（版本戳统一用 scripts/check-shard-style.mjs 导出的 SHARD_VERSION，当前为 20261018-shard-v4），页面专属样式放 site/css/pages-<名字>.css，选择器建议以 html.shard-live 开头（shard-theme.css 与 pages-daily.css 必须，脚本强制；留言 / 隐私等非日报页不强制，但新增规则请照做）。
+- 新页面从 docs/shard-style.md 第 9 节的“新页面最小模板”复制。引入 site/css/shard-theme.css、site/css/wipe.css、site/boot.js、site/js/shell/shell.js，版本戳统一用 scripts/check-shard-style.mjs 导出的 SHARD_VERSION，当前为 20261018-shard-v4。公开页面专属样式放 site/css/pages-<名字>.css。选择器建议以 html.shard-live 开头，shard-theme.css 与 pages-daily.css 必须遵守。
 - 只使用 .sd-* 组件类和 --sh-* / 语义 token（--bg --fg --surface --on-surface --blade --focus-ring --edge --muted --sd-*），不要写十六进制色值替代 token，不要复制粘贴 token 值。
-- 新页面在 site/js/shell/links.js 登记后，菜单和页脚会自动出现；页首、页脚、主题切换、擦屏过渡由外壳脚本提供，不要自己再写。
+- 公开页面按需在 site/js/shell/links.js 登记，页首、菜单、页脚、主题切换和擦屏过渡由外壳脚本提供。
+- 后台使用 data-site-page="admin" 和共享外壳，不在公开链接表登记。专属样式放 admin/messages/pages-admin.css，与后台脚本一起排除于公开镜像。保留登录鉴权、内容安全策略、禁止索引和禁止缓存设置。
 - 主题键沿用 localStorage 的 springhues.home.theme（day / night），默认跟随系统；不要新增存储键。
 
 硬约束（违反即返工）：
@@ -339,7 +340,9 @@
 </html>
 ```
 
-新增页面的收尾步骤：
+后台页面位于二级目录，保留 `<base href="../../">`，使用 `<body data-site-page="admin">`。复用模板中的外壳资源和版本戳，页面专属样式与 `app.js`、`client.js` 放在 `admin/messages/`，不进入公开镜像。保留 `noindex,nofollow,noarchive`、`no-store`、同源引荐策略和内容安全策略，不在共享脚本中添加后台链接。
+
+新增公开页面的收尾步骤：
 
 1. 在 `site/js/shell/links.js` 的 `PAGES` 登记 `{ key: 'foo', no, cn, en, href: 'foo/' }`（菜单与页脚自动出现；**不得登记 admin 下的页面**）。
 2. 在 `scripts/check-shard-style.mjs` 的 `SHARD_PAGES` 加入 `foo/index.html`；`scripts/build-site.mjs` 里 `foo` 目录要加入复制列表，`scripts/verify-build.mjs` 加存在断言。`site/` 下新增的文件随整目录复制，不需要改白名单。
@@ -386,7 +389,7 @@
 
 日报 HTML / PNG 是“导出同源”的：每日制作用已安装技能里的 `render.mjs` 打开由本地服务提供的频道页 `game/?date=…` 或 `minsheng/?date=…`，冻结 `Date`，把页面上下文里的规范 CSS 内联后整页截图。所以线上页怎么改，PNG 就可能怎么变。
 
-- **导出消费、不可修改**：`styles.css`、`minsheng/styles.css`、`brand.css`、`minsheng/mobile-fix.css`、`minsheng/aligned-layout.css`、`minsheng/message-link.css`、`site-shell.js`、根级 `app.js`、`minsheng/app.js`，以及 `game/index.html`、`minsheng/index.html` 的正文结构（这两个 HTML 只允许在 `<head>` 末尾追加外壳引用，且写在同一行以免多出空白节点）。`site-shell.js` 与 `brand.css` 同时被 `admin/` 使用，所以也保持字节不变，它们的 `?v=` 戳不动。
+- **导出消费、不可修改**：`styles.css`、`minsheng/styles.css`、`brand.css`、`minsheng/mobile-fix.css`、`minsheng/aligned-layout.css`、`minsheng/message-link.css`、`site-shell.js`、根级 `app.js`、`minsheng/app.js`，以及 `game/index.html`、`minsheng/index.html` 的正文结构（这两个 HTML 只允许在 `<head>` 末尾追加外壳引用，且写在同一行以免多出空白节点）。保留日报依赖的 `site-shell.js`、`brand.css` 及其 `?v=` 版本戳。
 - 两个导出器从本地站点渲染，冻结 Date 并注入 `__SHARD_FORCE__` 启用 SHARD。按页面顺序内联样式表、字体与背景图，页面图片和图标随 HTML 保存。站内导航和当期 PNG 下载指向官网。停服后重新打开快照，分别核验桌面和移动视图。
 - **线上外壳层的权限**：`site/css/pages-daily.css` 只能改颜色、背景、边框颜色、`border-radius → 0`、切角 `clip-path`、页首页脚与外壳；不能改字体、字号、行高、`padding`、列宽、网格，不能碰 `.story`、`.metric`、`.news-column` 的高度相关属性。民生页桌面（≥1501px）的逐行对齐（`alignStoryRows()`）与 ≤1180px / ≤720px 的 `height: auto !important` 重置必须在线上同时有效；导出关键样式继续保留在 `minsheng/mobile-fix.css`。
 - **夜间**：日报正文保持冷白纸面（画在 `main::before` 上，不改变任何盒子尺寸）。理由是日报本质是可打印成品，且有大量硬编码浅色。
@@ -405,7 +408,7 @@
 - [ ] reduced-motion 下无依赖动画的内容隐藏；动画失败时页面照常可用、链接照常跳转。
 - [ ] 没有链接到 `admin/`；没有改 `message-config.js`、`supabase/`、`data/`。
 - [ ] 日报页：导出消费文件无改动（`git diff --name-only` 里没有它们），`check-export-parity` 一致。
-- [ ] 读过 4 页 × 日 / 夜 × 桌面 / 手机的截图（`.agents/tasks/site-redesign/screenshots/pages/`）。
+- [ ] 查看受影响页面的日夜主题与桌面、手机截图。后台验收使用模拟数据，确认未登录时不展示私有内容。
 
 局部样式检查把本次改动的 HTML/CSS 实际路径传给 `node scripts/check-shard-style.mjs`，修改共享 token 或检查器时运行无参数检查（含跨文件 token 比对）。
 
@@ -420,6 +423,6 @@ node scripts/check-export-parity.mjs --channel=both    # 日报导出一致性�
 node scripts/build-site.mjs; node scripts/verify-build.mjs   # 构建与产物校验（在含待验改动且无既有 dist 的隔离工作树中运行）
 git diff --check
 ```
-`check-shard-style.mjs` 检查：非零圆角、命名色、`NO_HEX` 文件（`pages-messages.css`、`pages-privacy.css`）里的十六进制色值、`pages-daily.css` / `shard-theme.css` 里未以 `html.shard-live` 开头的规则、未定义的 `var(--x)`、tokens.css 与 shard-theme.css 的 token 值是否一致、页面是否引用 `shard-theme.css`、`site/` 资源的 `?v=` 是否等于 `SHARD_VERSION`。`brand.css`、`styles.css`、`minsheng/*.css`、`portal.css`、`home.css`、`admin/` 属于被日报导出或后台消费的旧样式，不扫描也不修改。
+`check-shard-style.mjs` 检查：非零圆角、命名色、`NO_HEX` 文件里的十六进制色值、`pages-daily.css` / `shard-theme.css` 里未以 `html.shard-live` 开头的规则、未定义的 `var(--x)`、tokens.css 与 shard-theme.css 的 token 值是否一致、页面是否引用 `shard-theme.css`、`site/` 资源的 `?v=` 是否等于 `SHARD_VERSION`。后台 HTML 和 `admin/messages/pages-admin.css` 也按 SHARD 检查。`brand.css`、`styles.css`、`minsheng/*.css` 属于日报导出依赖，保留原有保护。
 
 > 关于旧文档：`docs/website-change-history.md` 与 `.agents/` 下早期设计文档保持原样，仅作历史；其中关于旧版动画库、7 个分类、收藏功能的描述已被本规范取代。

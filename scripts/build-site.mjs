@@ -5,6 +5,7 @@ import { androidDownloadUrl, stageAndroidDownload } from "./android-download.mjs
 import { validateAndroidUpdate } from "./lib/software-updates.mjs";
 import { parseCount } from "../works/springhues-bookstore/src/stats.js";
 import { copyPublishedMedia } from "./public-media.mjs";
+import { ADMIN_FILES, expectsAdmin } from "./check-shard-style.mjs";
 
 const BUNDLED_WORK_FILES = ["index.html", "prompt.txt", "THIRD-PARTY-NOTICES.txt"];
 const DEV_WORK_ENTRIES = new Set(["build.mjs", "README.md", "SOURCES.md", "kit", "src"]);
@@ -46,12 +47,14 @@ export async function buildSite(root = process.cwd()) {
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
 
-  for (const file of ["index.html", "portal.css", "THIRD-PARTY-NOTICES.txt", "message-config.js", "message-client.js", "styles.css", "brand.css", "site-shell.js", "app.js"]) {
+  for (const file of ["index.html", "THIRD-PARTY-NOTICES.txt", "message-config.js", "message-client.js", "styles.css", "brand.css", "site-shell.js", "app.js"]) {
     await cp(path.join(root, file), path.join(output, file));
   }
   await cp(path.join(root, "messages"), path.join(output, "messages"), { recursive: true });
-  // 公开前端仓库不含后台目录；私有仓库有则照常复制。
-  await cp(path.join(root, "admin"), path.join(output, "admin"), { recursive: true }).catch(() => {});
+  // 公开镜像没有后台。主站只复制运行时文件，缺少任何一项都不能继续部署。
+  if (await expectsAdmin(root)) {
+    for (const file of ADMIN_FILES) await cp(path.join(root, file), path.join(output, file));
+  }
   await cp(path.join(root, "privacy"), path.join(output, "privacy"), { recursive: true });
   await cp(path.join(root, "game"), path.join(output, "game"), { recursive: true });
   await cp(path.join(root, "minsheng"), path.join(output, "minsheng"), { recursive: true });

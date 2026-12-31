@@ -1,5 +1,5 @@
 /* 留言页（messages/）专属样式。依赖 shard-theme.css。
-   安全相关规则（honeypot 离屏、Turnstile 挂载点、[hidden]、状态色）与旧 portal.css 等价，不可删。
+   保留 honeypot 离屏、Turnstile 挂载点、[hidden] 和状态色规则。
    含 Turnstile 的元素（.message-compose / .message-form / .turnstile-slot 的任一祖先）不得设置 clip-path 或 overflow:hidden。 */
 .honeypot { position: absolute !important; left: -10000px !important; width: 1px !important; height: 1px !important; overflow: hidden !important; }
 .turnstile-slot { width: 1px; height: 1px; overflow: hidden; }
