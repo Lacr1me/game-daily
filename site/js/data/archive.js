@@ -1,5 +1,6 @@
-// 日报索引读取：封装 portal-data.js 暴露的 globalThis.SpringhuesPortalData，保证“11:00 前不展示”只有一份实现。
-// fetch / now / data 以参数注入，Node 可用假对象测试。同一个 manifest 在一轮刷新内只请求一次。
+// 同一个 manifest 在一轮刷新内只请求一次。
+import { publishedEditions } from './editions.js';
+
 export const CHANNELS = Object.freeze({
   game: { manifest: 'data/index.json', base: 'game/' },
   minsheng: { manifest: 'data/minsheng/index.json', base: 'minsheng/' }
@@ -9,10 +10,9 @@ export function editionHref(base, edition) {
   return edition ? base + '?date=' + encodeURIComponent(edition.date) : base;
 }
 
-export function createArchive({ fetchImpl, now = () => Date.now(), data, timeoutMs = 10000 } = {}) {
+export function createArchive({ fetchImpl, now = () => Date.now(), timeoutMs = 10000 } = {}) {
   let cache = new Map();
   let lastCheck = 0;
-  const getData = () => data || globalThis.SpringhuesPortalData || null;
   const doFetch = fetchImpl || ((...a) => globalThis.fetch(...a));
 
   async function fetchJson(url) {
@@ -29,14 +29,9 @@ export function createArchive({ fetchImpl, now = () => Date.now(), data, timeout
   function readManifest(manifest) {
     if (cache.has(manifest)) return cache.get(manifest);
     const p = (async () => {
-      const api = getData();
-      if (!api || typeof api.publishedEditions !== 'function') {
-        console.warn('[archive] portal-data.js 未加载，日报索引按读取失败处理');
-        return { ok: false, editions: [], latest: null, error: new Error('portal-data 缺失') };
-      }
       try {
         const json = await fetchJson(manifest);
-        const editions = api.publishedEditions(json, now());
+        const editions = publishedEditions(json, now());
         return { ok: true, editions, latest: editions[0] || null, error: null };
       } catch (error) {
         console.warn('[archive] 日报索引读取失败', manifest, error && error.message);

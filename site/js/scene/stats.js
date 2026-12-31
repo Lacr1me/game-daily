@@ -1,3 +1,6 @@
+import { publishedEditions } from '../data/editions.js';
+export { publishedEditions };
+
 // 面板数字全部来自真实来源：GoatCounter 的每日快照与仓库里的归档清单。
 // 快照由 scripts/build-site.mjs 在构建时刷新，避免浏览器跨域取数。
 const COUNTER_URL = 'data/scene-stats.json';
@@ -26,15 +29,9 @@ function count(value) {
   return number.toLocaleString('zh-CN');
 }
 
-export function publishedEditions(list, now = Date.now()) {
-  if (!list) return [];
-  const items = Array.isArray(list) ? list : (Array.isArray(list.editions) ? list.editions : []);
-  return items.filter((item) => {
-    if (!item || typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) return false;
-    // 旧索引缺少 publishAt 时也要遵守北京时间 11 点的发布界限。
-    const release = item.date + 'T11:00:00+08:00';
-    return (item.publishAt === undefined || item.publishAt === release) && Date.parse(release) <= now;
-  });
+function availableEditions(result, now) {
+  if (result.status !== 'fulfilled') return [];
+  try { return publishedEditions(result.value, now); } catch { return []; }
 }
 
 export async function loadStats() {
@@ -70,8 +67,8 @@ export async function loadStats() {
   }
 
   const now = Date.now();
-  const gameList = game.status === 'fulfilled' ? publishedEditions(game.value, now) : [];
-  const civicList = civic.status === 'fulfilled' ? publishedEditions(civic.value, now) : [];
+  const gameList = availableEditions(game, now);
+  const civicList = availableEditions(civic, now);
   const total = gameList.length + civicList.length;
   if (total > 0) set('issues', count(total));
 

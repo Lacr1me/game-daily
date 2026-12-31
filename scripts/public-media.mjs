@@ -17,7 +17,7 @@ async function collectPageImages(dir, collect, top = true) {
 }
 
 async function publishedFiles(root, pages) {
-  const files = new Set(["data/embedded.js", "data/resources.json", "data/scene-stats.json"]);
+  const files = new Set(["data/embedded.js", "data/scene-stats.json"]);
   const collect = text => {
     for (const match of text.matchAll(/game-brief-assets\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:jpe?g|png|webp|avif|gif|svg)(?![A-Za-z0-9._/-])/gi)) {
       files.add(match[0]);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-await import('../portal-data.js');
-const { parseCatalog, latestEdition, publishedEditions, resourceUrl, matchesResource, validId } = globalThis.SpringhuesPortalData;
+import { parseCatalog, resourceUrl, matchesResource, validId } from './portal-catalog.mjs';
+import { latestEdition, publishedEditions, validDate } from '../site/js/data/editions.js';
 const fixture = JSON.parse(await readFile(new URL('./portal-resources.fixture.json', import.meta.url), 'utf8'));
 let checks = 0;
 function check(name, fn) {
@@ -47,6 +47,9 @@ check('draft and scheduled resources stay hidden until eligible', () => {
   assert.throws(() => parseCatalog(withResource({ publishAt: '2026-10-17T11:00:00' })));
 });
 check('archive selection uses canonical dates, actual time and latest date', () => {
+  assert.equal(validDate('2028-02-29'), true);
+  assert.equal(validDate('2027-02-29'), false);
+  assert.equal(validDate('2026-02-30'), false);
   const data = { editions: [
     { date: '2026-10-17', publishAt: '2026-10-17T11:00:00+08:00' },
     { date: '2026-10-15', publishAt: '2026-10-15T11:00:00+08:00' },
@@ -58,6 +61,10 @@ check('archive selection uses canonical dates, actual time and latest date', () 
   assert.equal(latestEdition(data, Date.parse('2026-10-17T10:59:59+08:00')).date, '2026-10-16');
   assert.equal(latestEdition(data, Date.parse('2026-10-17T11:00:00+08:00')).date, '2026-10-17');
   assert.equal(latestEdition({ editions: [] }), null);
+  const legacy = [{ date: '2028-02-29' }, { date: '2028-02-28', publishAt: null }];
+  const release = Date.parse('2028-02-29T11:00:00+08:00');
+  assert.equal(latestEdition(legacy, release - 1), null);
+  assert.equal(latestEdition(legacy, release), legacy[0]);
   assert.throws(() => latestEdition({ editions: 'invalid' }));
 });
 check('publishedEditions counts only editions already past 11:00 publishAt', () => {

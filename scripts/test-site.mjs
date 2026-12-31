@@ -196,9 +196,7 @@ for (const id of ["worksWall", "civicLink", "gameLink"]) {
 }
 assert(portalHtml.includes('href="minsheng/"') && portalHtml.includes('href="game/"'), "首页须保留可直接访问的双频道链接");
 assert(portalHtml.includes('src="brand-assets/springhues-logo.png"') && !portalHtml.includes("character-hero"), "个人首页使用指定 Logo，不展示 OC 图片");
-assert(portalHtml.includes('site/css/tokens.css') && portalHtml.includes('portal-data.js') && !/href=["'](?:\.\/)?admin\//.test(portalHtml), "新首页须引用 SHARD 样式与日报索引脚本，且不公开后台入口");
-await import("../portal-data.js");
-globalThis.SpringhuesPortalData.parseCatalog(await readJson("data/resources.json"), { includeUnpublished: true });
+assert(portalHtml.includes('site/css/tokens.css') && !portalHtml.includes('portal-data.js') && !/href=["'](?:\.\/)?admin\//.test(portalHtml), "新首页须引用 SHARD 样式、卸载旧门户脚本，且不公开后台入口");
 await import("./test-portal-data.mjs");
 assert(gameHtml.includes('<a href="./">首页</a>') && civicHtml.includes('<a href="../">首页</a>'), "双频道导航入口必须统一命名为首页");
 assert(!gameHtml.includes("双频道首页") && !civicHtml.includes("双频道首页"), "频道导航不得继续显示双频道首页旧名称");
@@ -253,7 +251,7 @@ const gameCss = await readFile(path.join(root, "styles.css"), "utf8");
 assert(gameCss.includes(".deal-list") && gameCss.includes("overflow-y:auto"), "Steam 优惠必须在固定板块内纵向滚动");
 assert(gameCss.includes(".png-capture .deal-row:nth-child(n+7)"), "PNG 截图必须只展示前 6 款 Steam 优惠");
 
-for (const file of ["index.html", "game/index.html", "minsheng/index.html", "portal.js", "minsheng/app.js", "scripts/game-lib.mjs"]) {
+for (const file of ["index.html", "game/index.html", "minsheng/index.html", "site/js/data/editions.js", "minsheng/app.js", "scripts/game-lib.mjs"]) {
   await access(path.join(root, file));
 }
 // 仅主仓库提供镜像同步脚本，公开镜像可以独立运行 test-home。

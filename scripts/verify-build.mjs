@@ -9,7 +9,6 @@ import { validateMinsheng } from "./minsheng-lib.mjs";
 import { checkHeroAssets } from "./build-hero-assets.mjs";
 import { parseWorks } from "../site/js/data/works.js";
 import { SHARD_VERSION } from "./check-shard-style.mjs";
-await import("../portal-data.js");
 
 const root = process.cwd();
 const output = path.join(root, "dist");
@@ -19,13 +18,13 @@ await verifyAndroidUpdates(output, { sourceRoot: root });
 for (const file of ["brand.css", "portal.css", "site-shell.js"]) await access(path.join(output, file));
 const adminIndex = path.join(output, "admin", "messages", "index.html");
 const hasAdmin = await access(adminIndex).then(() => true, () => false);
-const required = ["index.html", "home.css", "portal-data.js", "portal.js", "THIRD-PARTY-NOTICES.txt", "data/resources.json", "message-config.js", "message-client.js", "messages/index.html", "messages/app.js", "privacy/index.html", "works/slice-shop/index.html", "works/springhues-bookstore/index.html", "app.js", "game/index.html", "minsheng/index.html", "minsheng/message-link.css", "minsheng/aligned-layout.css", "brand-assets/springhues-logo.png", "data/index.json", "data/minsheng/index.json", ".nojekyll"];
+const required = ["index.html", "site/js/data/editions.js", "THIRD-PARTY-NOTICES.txt", "message-config.js", "message-client.js", "messages/index.html", "messages/app.js", "privacy/index.html", "works/slice-shop/index.html", "works/springhues-bookstore/index.html", "app.js", "game/index.html", "minsheng/index.html", "minsheng/message-link.css", "minsheng/aligned-layout.css", "brand-assets/springhues-logo.png", "data/index.json", "data/minsheng/index.json", ".nojekyll"];
 required.push("site/js/data/daily-refresh.js");
 if (hasAdmin) required.push("admin/messages/index.html", "admin/messages/admin.css", "admin/messages/client.js", "admin/messages/app.js");
 for (const file of required) {
   await access(path.join(output, file));
 }
-for (const localOnly of ["data/.pending", "offline-homepage-editor"]) {
+for (const localOnly of ["data/.pending", "offline-homepage-editor", "home.css", "portal-data.js", "portal.js", "data/resources.json"]) {
   try {
     await access(path.join(output, localOnly));
     throw new Error(`构建产物不得包含 ${localOnly}`);
@@ -82,7 +81,7 @@ if (!portalHtml.includes('class="quick-message-link"') || portalHtml.includes("d
 for (const id of ["worksWall", "civicLink", "gameLink"]) {
   if (!portalHtml.includes(`id="${id}"`)) throw new Error(`首页缺少入口 ${id}`);
 }
-globalThis.SpringhuesPortalData.parseCatalog(await readJson(path.join(output, "data", "resources.json")), { includeUnpublished: true });
+if (portalHtml.includes("portal-data.js")) throw new Error("首页仍在加载旧门户脚本");
 if (!messageHtml.includes('id="messageList"') || !messageHtml.includes("data-message-form")) throw new Error("构建产物缺少完整留言页");
 if (hasAdmin && (!adminHtml.includes('name="robots" content="noindex,nofollow,noarchive"') || !adminHtml.includes('http-equiv="Cache-Control" content="no-store') || !adminHtml.includes('id="loginForm"'))) throw new Error("构建产物缺少受保护且禁缓存的留言后台登录页");
 if (hasAdmin && (!adminHtml.includes('role="tablist"') || !adminHtml.includes('id="websiteChangesPanel"') || !adminHtml.includes('id="maintenancePanel"') || !adminHtml.includes('id="websiteChangesTab" class="active"'))) throw new Error("构建产物缺少默认日志页的管理员三标签页");

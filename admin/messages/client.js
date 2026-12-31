@@ -13,6 +13,13 @@ export class AdminAuth {
   constructor(config, fetchImpl = globalThis.fetch.bind(globalThis)) {
     this.config = config;
     this.fetch = fetchImpl;
+    this.refreshPromise = null;
+    this.generation = 0;
+    this.currentSession = null;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
+      if (saved?.accessToken && saved?.refreshToken) this.currentSession = saved;
+    } catch { /* 浏览器禁止存储时，仅在当前页面保持会话。 */ }
   }
 
   async signIn(email, password) {
@@ -35,23 +42,44 @@ export class AdminAuth {
     return this.refresh(current.refreshToken);
   }
 
-  async refresh(refreshToken) {
-    if (!refreshToken) return null;
+  refresh(refreshToken) {
+    if (!refreshToken || !this.currentSession) return Promise.resolve(null);
+    // 较晚到达的 401 可能仍携带刚刚用过的刷新令牌。
+    if (this.currentSession.refreshToken !== refreshToken) return Promise.resolve(this.currentSession);
+    if (this.refreshPromise) return this.refreshPromise;
+    const pending = this.requestRefresh(refreshToken, this.generation).finally(() => {
+      if (this.refreshPromise === pending) this.refreshPromise = null;
+    });
+    this.refreshPromise = pending;
+    return pending;
+  }
+
+  async requestRefresh(refreshToken, generation) {
     const response = await this.fetch(`${this.config.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
       method: "POST",
       headers: { apikey: this.config.supabasePublishableKey, "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refreshToken })
     });
     const data = await response.json().catch(() => null);
+    this.assertCurrent(generation);
+    if (response.status === 429 || response.status >= 500) {
+      throw new AdminRequestError("REFRESH_UNAVAILABLE", "登录服务暂时不可用，请稍后重试。", response.status);
+    }
     if (!response.ok || !data?.access_token || !data?.refresh_token) {
       this.clearSession();
       throw new AdminRequestError("SESSION_EXPIRED", "登录已过期，请重新登录。", 401);
     }
-    return this.saveSession(data);
+    return this.saveSession(data, { rotating: true });
+  }
+
+  assertCurrent(generation) {
+    if (generation !== this.generation) throw new AdminRequestError("SESSION_CHANGED", "登录状态已更新。");
   }
 
   async authorizedFetch(url, options = {}, retry = true) {
+    const generation = this.generation;
     const session = await this.session();
+    this.assertCurrent(generation);
     if (!session) throw new AdminRequestError("SESSION_REQUIRED", "请先登录后台。", 401);
     const response = await this.fetch(url, {
       ...options,
@@ -62,8 +90,10 @@ export class AdminAuth {
         ...(options.headers || {})
       }
     });
+    this.assertCurrent(generation);
     if (response.status === 401 && retry) {
       await this.refresh(session.refreshToken);
+      this.assertCurrent(generation);
       return this.authorizedFetch(url, options, false);
     }
     return response;
@@ -79,28 +109,35 @@ export class AdminAuth {
     }).catch(() => null);
   }
 
-  saveSession(data) {
+  saveSession(data, { rotating = false } = {}) {
     const session = {
       accessToken: data.access_token,
       refreshToken: data.refresh_token,
       expiresAt: Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600),
       user: { id: data.user?.id || "", email: data.user?.email || "" }
     };
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    if (!rotating) {
+      this.generation++;
+      this.refreshPromise = null;
+    }
+    this.currentSession = session;
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } catch {
+      // 存储空间不足时，不在下一次加载中复用已轮换的令牌。
+      try { sessionStorage.removeItem(SESSION_KEY); } catch { /* 存储被禁用 */ }
+    }
     return session;
   }
 
-  readSession() {
-    try {
-      const session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
-      return session?.accessToken && session?.refreshToken ? session : null;
-    } catch {
-      this.clearSession();
-      return null;
-    }
-  }
+  readSession() { return this.currentSession; }
 
-  clearSession() { sessionStorage.removeItem(SESSION_KEY); }
+  clearSession() {
+    this.generation++;
+    this.currentSession = null;
+    this.refreshPromise = null;
+    try { sessionStorage.removeItem(SESSION_KEY); } catch { /* 存储被禁用 */ }
+  }
 }
 
 export class AdminMessagesApi {

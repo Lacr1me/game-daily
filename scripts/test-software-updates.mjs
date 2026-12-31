@@ -114,13 +114,12 @@ async function selfTest() {
   try {
     // Execute the real build script in a small isolated source tree, never alter production dist.
     for (const name of ['site','vendor','works','assets/hero/web','assets/fonts','messages','privacy','game','minsheng','game-brief-assets','brand-assets','data/minsheng','data/.pending','downloads/game','downloads/minsheng','updates/simple-download-windows']) await mkdir(path.join(directory,name),{recursive:true});
-    for (const name of ['index.html','home.css','portal-data.js','portal.css','portal.js','THIRD-PARTY-NOTICES.txt','message-config.js','message-client.js','styles.css','brand.css','site-shell.js','app.js']) await writeFile(path.join(directory,name),'');
+    for (const name of ['index.html','portal.css','THIRD-PARTY-NOTICES.txt','message-config.js','message-client.js','styles.css','brand.css','site-shell.js','app.js']) await writeFile(path.join(directory,name),'');
     await writeFile(path.join(directory,relativeManifest),JSON.stringify(value)); await writeFile(path.join(directory,'site/works.json'),JSON.stringify(works));
     const fixture = (name, content) => writeFile(path.join(directory, name), content);
     const output = path.join(directory, 'dist');
     const oldStats = {visits: 8, visitors: 8, updated: '2026-01-01T00:00:00Z'};
     await fixture('data/scene-stats.json', JSON.stringify(oldStats));
-    await fixture('data/resources.json', '{}');
     await fixture('data/embedded.js', '// game-brief-assets/draft.jpg');
     await fixture('data/.pending/draft.json', '{"image":"game-brief-assets/draft.jpg"}');
     await fixture('data/2099-01-01.json', '{"image":"game-brief-assets/draft.jpg"}');

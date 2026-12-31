@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { MESSAGE_LIMITS as browserLimits, MessageApi, MessageApiError, normalizeContent, normalizeNickname, validateMessage } from "../message-client.js";
+import { MESSAGE_LIMITS as browserLimits, MessageApi, MessageApiError, bindMessageForm, normalizeContent, normalizeNickname, validateMessage } from "../message-client.js";
 import { AdminAuth, AdminLogsApi, AdminMessagesApi } from "../admin/messages/client.js";
 import { MESSAGE_LIMITS as serverLimits, parseCount, validateMessageInput, validateReplyInput } from "../supabase/functions/_shared/validation.js";
 import { clientIp, hmacSha256 } from "../supabase/functions/_shared/http.js";
@@ -99,6 +99,9 @@ await logsApi.list({ kind: "maintenance", cursor: "log-cursor", limit: 20 });
 const logCall = adminCalls.find((call) => call.url.includes("manage-admin-logs"));
 assert(logCall.url.includes("kind=maintenance") && logCall.url.includes("cursor=log-cursor"));
 assert.equal(logCall.options.cache, "no-store");
+await testAdminRefresh();
+await testAdminForbidden();
+await testTurnstileRetry();
 
 const portalHtml = await read("index.html");
 const messageHtml = await read("messages/index.html");
@@ -154,6 +157,134 @@ function jsonResponse(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 async function read(file) { return readFile(path.join(root, file), "utf8"); }
+
+async function testAdminRefresh() {
+  const next = { access_token: "second", refresh_token: "rotated", expires_in: 3600 };
+  const first = { access_token: "first", refresh_token: "old", expires_in: 1 };
+  const late = Promise.withResolvers();
+  let refreshes = 0;
+  const auth = new AdminAuth(adminConfig, async (url, options) => {
+    if (String(url).includes("grant_type=refresh_token")) {
+      refreshes++;
+      assert.equal(JSON.parse(options.body).refresh_token, first.refresh_token);
+      return jsonResponse(200, next);
+    }
+    if (options.headers.Authorization === "Bearer first") {
+      return url === "slow" ? late.promise : jsonResponse(401, {});
+    }
+    assert.equal(options.headers.Authorization, "Bearer second");
+    return jsonResponse(200, {});
+  });
+  auth.saveSession(first);
+  const sessions = await Promise.all([auth.session(), auth.session(), auth.session()]);
+  assert.equal(refreshes, 1);
+  assert(sessions.every(item => item.refreshToken === "rotated"));
+  assert.equal(new AdminAuth(adminConfig).readSession().accessToken, "second");
+
+  auth.saveSession({ ...first, expires_in: 3600 });
+  const slow = auth.authorizedFetch("slow");
+  assert.equal((await auth.authorizedFetch("fast")).status, 200);
+  late.resolve(jsonResponse(401, {}));
+  assert.equal((await slow).status, 200);
+  assert.equal(refreshes, 2, "较晚的 401 应复用新令牌");
+
+  const inflight = Promise.withResolvers();
+  auth.saveSession(first);
+  auth.fetch = () => inflight.promise;
+  const refreshing = auth.session();
+  auth.clearSession();
+  inflight.resolve(jsonResponse(200, next));
+  await assert.rejects(refreshing, { code: "SESSION_CHANGED" });
+  assert.equal(await auth.session(), null, "退出后不能恢复旧会话");
+
+  const previous = globalThis.sessionStorage;
+  try {
+    const blocked = () => { throw new Error("disabled"); };
+    globalThis.sessionStorage = { getItem: blocked, setItem: blocked, removeItem: blocked };
+    let status = 503;
+    const memory = new AdminAuth(adminConfig, async () => jsonResponse(status, next));
+    memory.saveSession(first);
+    await assert.rejects(memory.session(), { code: "REFRESH_UNAVAILABLE" });
+    status = 200;
+    assert.equal((await memory.session()).accessToken, "second");
+    memory.clearSession();
+    assert.equal(await memory.session(), null);
+  } finally {
+    globalThis.sessionStorage = previous;
+  }
+}
+
+async function testAdminForbidden() {
+  const original = globalThis.fetch;
+  const nodes = new Map();
+  const element = selector => {
+    if (!nodes.has(selector)) nodes.set(selector, {
+      dataset: {}, addEventListener() {}, replaceChildren() {}, querySelectorAll: () => []
+    });
+    return nodes.get(selector);
+  };
+  try {
+    await adminAuth.signIn("admin@example.com", "password");
+    globalThis.document = { querySelector: element };
+    globalThis.fetch = async () => jsonResponse(403, { error: { code: "FORBIDDEN" } });
+    await import("../admin/messages/app.js");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(storage.size, 0);
+    assert.equal(element("#dashboard").hidden, true);
+    assert.equal(element("#loginPanel").hidden, false);
+    assert.equal(element("#websiteDateNav").hidden, true);
+    assert.equal(element("#loginStatus").dataset.state, "error");
+    assert.match(element("#loginStatus").textContent, /重新登录/);
+  } finally {
+    globalThis.fetch = original;
+    delete globalThis.document;
+  }
+}
+
+async function testTurnstileRetry() {
+  const fields = { nickname: {}, content: { value: "保留原文", addEventListener() {} }, website: { value: "" } };
+  const button = {}, status = { dataset: {} };
+  let submit, callbacks, loads = 0, attempts = 0;
+  const form = {
+    elements: { namedItem: name => fields[name] },
+    querySelector: selector => selector.startsWith("button") ? button : selector === "[data-message-status]" ? status : {},
+    addEventListener: (_, handler) => { submit = () => handler({ preventDefault() {} }); }
+  };
+  try {
+    globalThis.document = {
+      createElement: () => ({ remove() {} }),
+      head: { append(script) {
+        if (++loads === 1) return script.onerror();
+        globalThis.turnstile = {
+          render(container, options) { callbacks = options; return "widget"; },
+          execute() { if (++attempts === 1) callbacks["timeout-callback"](); else callbacks.callback("ok"); },
+          reset() {}
+        };
+        script.onload();
+      } }
+    };
+    const { api } = bindMessageForm(form, { config: { ...adminConfig, turnstileSiteKey: "test" } });
+    fields.nickname.value = "春";
+    const submitted = [];
+    api.submit = async data => submitted.push(data);
+    for (const failure of [/加载失败/, /超时/]) {
+      await submit();
+      assert.match(status.textContent, failure);
+      assert.equal(button.disabled, false);
+      assert.equal(fields.content.value, "保留原文");
+      assert.equal(submitted.length, 0);
+    }
+    await submit();
+    assert.equal(loads, 2);
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].turnstileToken, "ok");
+    assert.equal(status.dataset.state, "success");
+    assert.equal(fields.content.value, "");
+  } finally {
+    delete globalThis.document;
+    delete globalThis.turnstile;
+  }
+}
 
 // 使用真实入口注册的处理函数，所有环境变量、网络请求与时间推进均在内存中模拟。
 async function testEdgeFunctions() {

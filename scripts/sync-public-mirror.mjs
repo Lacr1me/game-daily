@@ -25,8 +25,7 @@ const KEEP_SCRIPTS = new Set([
 ]);
 const PRIVATE = [
   "admin", "supabase", "artifacts", "docs", "design-records", "daily-brief-template-package", "offline-homepage-editor",
-  ".github", ".codex", ".mirror", "mirror", "data/.pending", "AGENTS.md", "config/daily-execution-policy.json",
-  "每日民生日报参考图.png", "民生日报-2026-08-23.html", "民生日报-2026-08-23.png"
+  ".github", ".codex", ".mirror", "mirror", "data/.pending", "AGENTS.md", "config/daily-execution-policy.json"
 ];
 
 // 预览与推送共用同一份 Git 快照。风格文档和镜像说明也只取已提交的版本。
