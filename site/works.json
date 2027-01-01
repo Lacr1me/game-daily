@@ -104,6 +104,18 @@
           "p": "界面采用可自由拖拽、缩放和排列的卡片布局，配有微型浏览器卡片、悬浮窗及多套全局主题，兼顾下载管理与桌面个性化。"
         },
         {
+          "h": "0.3.0 原生桌面与浏览器",
+          "p": "桌面主程序改用 Rust、DirectComposition 和 WebView2，不再依赖 WPF。修复从首页进入浏览器时短暂闪黑的问题，底栏图标和选中圆点在切换页面时保持对齐。"
+        },
+        {
+          "h": "0.3.0 并发下载与本机连接",
+          "p": "优化多任务并发下载时的磁盘写入。改善本机 MCP 重连稳定性，加强连接时的授权校验。"
+        },
+        {
+          "h": "0.3.0 保留数据升级",
+          "p": "可在原目录直接覆盖升级，保留设置、下载任务、解析历史和下载文件。缺少 WebView2 时，安装向导会提示补装。本版安装包未签名，可在发布页核对 SHA-256。"
+        },
+        {
           "h": "安装与卸载更新",
           "p": "选择磁盘根目录或浏览父文件夹时，安装器会补全简单下载专属目录；已安装版本继续使用原目录。卸载界面采用统一默认风格，默认保留本地数据与图库，可按需分别选择清理并确认范围；符合归属校验的图库文件送入系统回收站。"
         },
@@ -142,24 +154,24 @@
         "资源嗅探",
         "批量下载"
       ],
-      "version": "0.2.13",
-      "updatedAt": "2026-11-15",
+      "version": "0.3.0",
+      "updatedAt": "2027-01-01",
       "isNew": true,
       "links": [
         {
           "kind": "download",
-          "label": "简单下载-0.2.13.exe",
-          "href": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.2.13-20261115T035659Z-ee1f6170/SimpleDownload-0.2.13-Windows-Setup.exe"
+          "label": "简单下载-0.3.0.exe",
+          "href": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.3.0-20270101T071034Z-5c52f90a/SimpleDownload-0.3.0-Windows-Setup.exe"
         },
         {
           "kind": "download",
-          "label": "简单下载-0.2.13.zip",
-          "href": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.2.13-20261115T035659Z-ee1f6170/SimpleDownload-0.2.13.zip"
+          "label": "简单下载-0.3.0.zip",
+          "href": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.3.0-20270101T071034Z-5c52f90a/SimpleDownload-0.3.0.zip"
         },
         {
           "kind": "visit",
           "label": "发布页与校验值",
-          "href": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-windows-v0.2.13-20261115T035659Z-ee1f6170"
+          "href": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-windows-v0.3.0-20270101T071034Z-5c52f90a"
         },
         {
           "kind": "visit",
@@ -177,27 +189,27 @@
       },
       "source": null,
       "releaseAssets": {
-        "releaseId": "20261115T035659Z-ee1f6170",
+        "releaseId": "20270101T071034Z-5c52f90a",
         "installer": {
-          "fileName": "SimpleDownload-0.2.13-Windows-Setup.exe",
-          "displayName": "简单下载-0.2.13.exe",
-          "url": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.2.13-20261115T035659Z-ee1f6170/SimpleDownload-0.2.13-Windows-Setup.exe",
-          "size": 268815149,
-          "sha256": "784ac7381553a8f2c5c7fbd7d49cd15d0da83b5c201cd9626e96751741cf9ad8"
+          "fileName": "SimpleDownload-0.3.0-Windows-Setup.exe",
+          "displayName": "简单下载-0.3.0.exe",
+          "url": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.3.0-20270101T071034Z-5c52f90a/SimpleDownload-0.3.0-Windows-Setup.exe",
+          "size": 241619477,
+          "sha256": "ef5e5b330f96665cd201471c86cf4991986b3acfb8b11cc40b7e88b101d9f1c4"
         },
         "legacyInstaller": {
-          "fileName": "SimpleDownload-0.2.13-Windows-Setup.exe",
-          "displayName": "简单下载-0.2.13.exe",
-          "url": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.2.13-20261115T035659Z-ee1f6170/SimpleDownload-0.2.13-Windows-Setup.exe",
-          "size": 268815149,
-          "sha256": "784ac7381553a8f2c5c7fbd7d49cd15d0da83b5c201cd9626e96751741cf9ad8"
+          "fileName": "SimpleDownload-0.3.0-Windows-Setup.exe",
+          "displayName": "简单下载-0.3.0.exe",
+          "url": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.3.0-20270101T071034Z-5c52f90a/SimpleDownload-0.3.0-Windows-Setup.exe",
+          "size": 241619477,
+          "sha256": "ef5e5b330f96665cd201471c86cf4991986b3acfb8b11cc40b7e88b101d9f1c4"
         },
         "archive": {
-          "fileName": "SimpleDownload-0.2.13.zip",
-          "displayName": "简单下载-0.2.13.zip",
-          "url": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.2.13-20261115T035659Z-ee1f6170/SimpleDownload-0.2.13.zip",
-          "size": 262534583,
-          "sha256": "da1771f7687c3801adafe9ddc9e8ccf0970affadf040cfc02e3b464f920bfec6"
+          "fileName": "SimpleDownload-0.3.0.zip",
+          "displayName": "简单下载-0.3.0.zip",
+          "url": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.3.0-20270101T071034Z-5c52f90a/SimpleDownload-0.3.0.zip",
+          "size": 235391685,
+          "sha256": "f690b956f4b91c0a553b5d740ea3f8442befcad3f4046a7400adaf6e8a2f99eb"
         }
       }
     },

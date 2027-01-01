@@ -4,14 +4,14 @@
   "channel": "stable",
   "platform": "windows",
   "architecture": "x64",
-  "version": "0.2.13",
-  "releaseId": "20261115T035659Z-ee1f6170",
-  "releaseCreatedAtUtc": "2026-11-15T03:56:59.636Z",
-  "publishedAtUtc": "2026-11-15T04:21:09.000Z",
-  "installerUrl": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.2.13-20261115T035659Z-ee1f6170/SimpleDownload-0.2.13-Windows-Setup.exe",
-  "releasePageUrl": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-windows-v0.2.13-20261115T035659Z-ee1f6170",
-  "notes": "一步下载更顺畅：附加字幕、音频或封面失败不再阻断成功保存的视频或图集，并提示缺失内容。修复首页空白误跳转、设置滚动条和浮窗按钮遮挡，作品库增加打开目录、排序和空格预览。支持任务筛选与批量控制、粘贴与拖拽、任务栏进度及托盘继续下载，完善批量预览、浏览器和 12 种主题。原目录覆盖升级保留设置、下载记录与下载文件。",
+  "version": "0.3.0",
+  "releaseId": "20270101T071034Z-5c52f90a",
+  "releaseCreatedAtUtc": "2027-01-01T07:10:34.487Z",
+  "publishedAtUtc": "2027-01-01T15:13:07.000Z",
+  "installerUrl": "https://github.com/Lacr1me/springhues-releases/releases/download/simple-download-windows-v0.3.0-20270101T071034Z-5c52f90a/SimpleDownload-0.3.0-Windows-Setup.exe",
+  "releasePageUrl": "https://github.com/Lacr1me/springhues-releases/releases/tag/simple-download-windows-v0.3.0-20270101T071034Z-5c52f90a",
+  "notes": "桌面界面改用 Rust、DirectComposition 和 WebView2。修复从首页进入浏览器时短暂闪黑的问题，改善底栏图标对齐和切换动画。优化多任务并发下载时的磁盘写入，改善本机 MCP 重连与授权校验。可直接覆盖升级，保留设置、下载任务、解析历史和下载文件。",
   "fileName": "简单下载.exe",
-  "size": 268815149,
-  "sha256": "784ac7381553a8f2c5c7fbd7d49cd15d0da83b5c201cd9626e96751741cf9ad8"
+  "size": 241619477,
+  "sha256": "ef5e5b330f96665cd201471c86cf4991986b3acfb8b11cc40b7e88b101d9f1c4"
 }
