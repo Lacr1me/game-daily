@@ -21,9 +21,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const SHARD_VERSION = '20261018-shard-v4';
+const ADMIN_VERSION = '20270101-access1';
 export const ADMIN_PAGE = 'admin/messages/index.html';
 export const ADMIN_CSS = 'admin/messages/pages-admin.css';
-export const ADMIN_FILES = [ADMIN_PAGE, ADMIN_CSS, 'admin/messages/app.js', 'admin/messages/client.js'];
+export const ADMIN_FILES = [
+  ADMIN_PAGE, ADMIN_CSS, 'admin/messages/app.js', 'admin/messages/client.js',
+  'admin/messages/recovery.js', 'admin/messages/passkeys.js'
+];
 // 公开镜像排除了 admin 与 supabase。主仓库即使漏掉整个 admin 目录也要报错。
 export async function expectsAdmin(root) {
   const names = await readdir(root);
@@ -168,7 +172,7 @@ function scanAdmin(text, errors) {
   requireNode({ tag: 'base', href: '../../' }, '后台站点根路径');
   requireNode({ tag: 'body', 'data-site-page': 'admin' }, '后台页面标识');
   requireNode({ tag: 'meta', name: 'robots', content: 'noindex,nofollow,noarchive' }, '禁止索引设置');
-  requireNode({ tag: 'meta', name: 'referrer', content: 'same-origin' }, '同源引荐策略');
+  requireNode({ tag: 'meta', name: 'referrer', content: 'no-referrer' }, '禁用引荐信息的策略');
   const meta = key => nodes.find(n => n.tag === 'meta' && n['http-equiv']?.toLowerCase() === key)?.content;
   if (!meta('cache-control')?.toLowerCase().split(',').some(value => value.trim() === 'no-store')) {
     errors.push(ADMIN_PAGE + ' 缺少禁缓存设置');
@@ -178,11 +182,12 @@ function scanAdmin(text, errors) {
     if (!policy.includes(rule)) errors.push(ADMIN_PAGE + ' 缺少内容安全策略 ' + rule);
   }
   for (const file of ['site/css/shard-theme.css', 'site/css/wipe.css', ADMIN_CSS]) {
-    requireNode({ tag: 'link', rel: 'stylesheet', href: file + '?v=' + SHARD_VERSION }, '样式 ' + file + '?v=' + SHARD_VERSION);
+    const href = file + '?v=' + SHARD_VERSION + (file === ADMIN_CSS ? '&admin=' + ADMIN_VERSION : '');
+    requireNode({ tag: 'link', rel: 'stylesheet', href }, '样式 ' + href);
   }
   requireNode({ tag: 'script', src: 'site/boot.js?v=' + SHARD_VERSION }, '主题初始化脚本');
   requireNode({ tag: 'script', type: 'module', src: 'site/js/shell/shell.js?v=' + SHARD_VERSION }, 'SHARD 导航模块');
-  if (!nodes.some(n => n.tag === 'script' && n.type === 'module' && n.src?.split('?')[0] === 'admin/messages/app.js')) errors.push(ADMIN_PAGE + ' 缺少后台入口模块');
+  requireNode({ tag: 'script', type: 'module', src: 'admin/messages/app.js?v=' + ADMIN_VERSION }, '后台入口模块 ?v=' + ADMIN_VERSION);
   for (const node of nodes) {
     if (/(?:^|\/)(?:admin\.css|portal\.css|brand\.css|site-shell\.js)(?:[?#]|$)/i.test(node.href || node.src || '')) {
       errors.push(ADMIN_PAGE + ' 不得加载旧外壳 ' + (node.href || node.src));

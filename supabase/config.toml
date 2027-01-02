@@ -1,5 +1,16 @@
 project_id = "springhues-messages"
 
+[auth]
+additional_redirect_urls = ["https://springhues.com/admin/messages/?recovery=1"]
+
+[auth.passkey]
+enabled = true
+
+[auth.webauthn]
+rp_id = "springhues.com"
+rp_display_name = "Springhues"
+rp_origins = ["https://springhues.com"]
+
 [functions.submit-message]
 verify_jwt = false
 

@@ -1,5 +1,7 @@
 import { adminServiceConfigured, MESSAGE_CONFIG } from "../../message-config.js";
-import { AdminAuth, AdminLogsApi, AdminMessagesApi, AdminRequestError } from "./client.js";
+import { AdminAuth, AdminLogsApi, AdminMessagesApi, AdminRequestError } from "./client.js?v=20270101-access1";
+import { AdminPasskeys } from "./passkeys.js?v=20270101-access1";
+import { PasswordRecovery } from "./recovery.js?v=20270101-access1";
 
 const loginPanel = document.querySelector("#loginPanel");
 const loginForm = document.querySelector("#loginForm");
@@ -40,16 +42,46 @@ const logStates = {
 logStates.website.pages = [];
 logStates.website.pageIndex = -1;
 
-// <base> 指向站点根目录，跳转链接需保留当前后台路径。
+const byId = id => document.querySelector("#" + id);
+const trust = byId("trustDevice");
+const passkeyLogin = byId("passkeyLogin");
+const forgot = byId("forgotPassword");
+const recoveryForm = byId("recoveryForm");
+const recoveryEmail = byId("recoveryEmail");
+const recoveryStatus = byId("recoveryStatus");
+const resetForm = byId("resetForm");
+const resetStatus = byId("resetStatus");
+const securityButton = byId("securityButton");
+const security = byId("securityDialog");
+const confirmSecurity = byId("securityConfirm");
+const securityStatus = byId("securityStatus");
+const sessionStatus = byId("sessionStatus");
+const keyList = byId("passkeyList");
+const recovery = configured ? new PasswordRecovery(MESSAGE_CONFIG) : null;
+const passkeys = configured ? new AdminPasskeys(MESSAGE_CONFIG, auth) : null;
+
+const pageUrl = new URL(document.URL);
+const recoveryLink = pageUrl.searchParams.get("recovery") === "1";
+const recoveryCode = recoveryLink ? pageUrl.searchParams.get("code") : null;
+if (recoveryLink || pageUrl.searchParams.has("code") || /(?:access_token|error_description)=/.test(pageUrl.hash)) {
+  history.replaceState(null, "", pageUrl.pathname);
+}
+// <base> 指向站点根目录，不把回调参数保留在跳转链接内。
 const skip = document.querySelector(".sd-skip");
 if (skip) skip.href = new URL("#main", document.URL).href;
 
 if (!configured) {
   setStatus(loginStatus, "后台登录尚未完成部署配置。", "error");
 } else {
-  auth.session().then((session) => session ? openDashboard(session) : showLogin()).catch((error) => {
-    if (error.code !== "SESSION_CHANGED") showLogin(error.message, "error");
+  auth.onInvalidated = () => showLogin("登录已失效，请重新登录。", "error");
+  if (recoveryLink) startReset(recoveryCode);
+  else auth.session().then(session => session ? openDashboard(session) : showLogin()).catch(error => {
+    if (error.code !== "SESSION_CHANGED") showLogin(failure(error), "error");
   });
+}
+
+function failure(error) {
+  return error instanceof AdminRequestError ? error.message : "连接失败，请检查网络后重试。";
 }
 
 function displayPassword(visible) {
@@ -57,21 +89,23 @@ function displayPassword(visible) {
   toggle.setAttribute("aria-pressed", String(visible));
 }
 
-function loginBusy(busy) {
+function loginBusy(busy, key = false) {
   loginForm.setAttribute("aria-busy", String(busy));
-  submit.disabled = toggle.disabled = busy;
+  submit.disabled = toggle.disabled = forgot.disabled = passkeyLogin.disabled = busy;
+  trust.disabled = busy || !auth?.canTrust;
+  if (!busy && !auth?.canTrust) trust.title = "当前浏览器不支持持久登录，仍可正常登录。";
   email.readOnly = password.readOnly = busy;
-  loginLabel.textContent = busy ? "正在登录…" : "登录后台";
+  loginLabel.textContent = busy && !key ? "正在登录…" : "登录后台";
 }
 
 toggle.addEventListener("click", () => displayPassword(password.type === "password"));
 loginForm.addEventListener("input", (event) => {
   event.target.removeAttribute("aria-invalid");
   event.target.removeAttribute("aria-describedby");
-  setStatus(loginStatus, "", "");
+  if (configured && !submit.disabled) setStatus(loginStatus, "", "");
 });
 
-loginForm.addEventListener("submit", async (event) => {
+loginForm.addEventListener("submit", event => {
   event.preventDefault();
   if (!configured || submit.disabled) return;
   const invalid = [email, password].find(field => !field.validity.valid);
@@ -82,28 +116,223 @@ loginForm.addEventListener("submit", async (event) => {
     invalid.focus();
     return;
   }
-  loginBusy(true);
+  signIn(false);
+});
+passkeyLogin.addEventListener("click", () => signIn(true));
+
+async function signIn(key) {
+  if (!configured || submit.disabled) return;
+  const remember = trust.checked;
+  loginBusy(true, key);
   displayPassword(false);
-  setStatus(loginStatus, "", "");
+  setStatus(loginStatus, key ? "请在系统窗口中确认身份。" : "", "loading");
   try {
-    const session = await auth.signIn(email.value, password.value);
-    await openDashboard(session);
+    const session = key ? auth.saveSession(await passkeys.signIn()) : await auth.signIn(email.value, password.value);
+    await openDashboard(session, remember);
   } catch (error) {
+    if (error.code === "SESSION_CHANGED") return;
     loginBusy(false);
-    const failed = error instanceof AdminRequestError && [400, 401].includes(error.status);
-    setStatus(loginStatus, failed ? error.message : "暂时无法登录，请稍后重试。", "error");
+    setStatus(loginStatus, failure(error), "error");
+    if (key) return passkeyLogin.focus();
     password.setAttribute("aria-describedby", "loginStatus");
     password.focus();
     password.select();
   }
+}
+
+function showForm(form) {
+  for (const item of [loginForm, recoveryForm, resetForm]) item.hidden = item !== form;
+}
+
+forgot.addEventListener("click", () => {
+  displayPassword(false);
+  password.value = "";
+  recoveryEmail.value = email.value;
+  showForm(recoveryForm);
+  setStatus(recoveryStatus, "", "");
+  byId("recoverySubmit").disabled = false;
+  recoveryEmail.focus();
 });
 
-logoutButton.addEventListener("click", async () => {
-  logoutButton.disabled = true;
-  await auth.signOut();
-  showLogin("已退出登录。");
-  logoutButton.disabled = false;
+byId("backToLogin").addEventListener("click", () => {
+  showForm(loginForm);
+  email.value = recoveryEmail.value;
+  setStatus(loginStatus, "", "");
+  email.focus();
 });
+
+recoveryForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const send = byId("recoverySubmit");
+  if (!configured || send.disabled) return;
+  send.disabled = recoveryEmail.readOnly = byId("backToLogin").disabled = true;
+  setStatus(recoveryStatus, "正在申请重置邮件…", "loading");
+  try {
+    await recovery.request(recoveryEmail.value);
+    setStatus(recoveryStatus, "如果邮箱已获授权，你将收到重置邮件。请在当前浏览器中打开链接。", "success");
+    send.textContent = "重新发送";
+  } catch (error) {
+    setStatus(recoveryStatus, failure(error), "error");
+  } finally {
+    send.disabled = recoveryEmail.readOnly = byId("backToLogin").disabled = false;
+  }
+});
+
+async function startReset(code) {
+  setStatus(loginStatus, "正在核对重置链接…", "loading");
+  try {
+    await recovery.exchange(code);
+    showForm(resetForm);
+    byId("resetSubmit").disabled = false;
+    byId("newPassword").focus();
+  } catch (error) {
+    showLogin(failure(error), "error");
+  }
+}
+
+byId("cancelReset").addEventListener("click", async () => {
+  byId("resetSubmit").disabled = true;
+  resetForm.reset();
+  await recovery.cancel().catch(() => {});
+  showLogin("已取消重置。");
+});
+
+resetForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const save = byId("resetSubmit");
+  if (!configured || save.disabled) return;
+  const next = byId("newPassword"), again = byId("confirmPassword");
+  if (next.value !== again.value) {
+    setStatus(resetStatus, "两次输入的密码不一致。", "error");
+    again.focus();
+    return;
+  }
+  save.disabled = byId("cancelReset").disabled = next.readOnly = again.readOnly = true;
+  setStatus(resetStatus, "正在保存…", "loading");
+  try {
+    const { signedOut } = await recovery.update(next.value);
+    resetForm.reset();
+    const forgotten = await auth.forgetDevice().then(() => true, () => false);
+    await auth.clearSession();
+    if (signedOut && forgotten) showLogin("密码已更新，请使用新密码登录。");
+    else showLogin("密码已更新。设备退出未全部确认，请重新登录后选择「退出所有设备」。", "error");
+  } catch (error) {
+    if (error.code === "RECOVERY_EXPIRED") {
+      resetForm.reset();
+      showLogin(failure(error), "error");
+    } else setStatus(resetStatus, failure(error), "error");
+  } finally {
+    save.disabled = byId("cancelReset").disabled = next.readOnly = again.readOnly = false;
+  }
+});
+
+async function logout(everywhere) {
+  logoutButton.disabled = securityButton.disabled = true;
+  try {
+    if (everywhere) await auth.signOutEverywhere();
+    else await auth.signOut();
+    showLogin(everywhere ? "已退出所有设备。" : "已退出登录。");
+  } catch (error) {
+    showLogin(failure(error), "error");
+  } finally {
+    logoutButton.disabled = false;
+  }
+}
+logoutButton.addEventListener("click", () => logout(false));
+
+function updateTrust() {
+  byId("forgetDevice").hidden = !auth.trustedUntil;
+  byId("trustStatus").textContent = auth.trustedUntil
+    ? "此浏览器已受信任，至北京时间 " + formatBeijingTime(auth.trustedUntil) + "。"
+    : "本次登录仅保留在当前标签页。";
+}
+
+function confirmAction(title, description, action) {
+  byId("securityConfirmTitle").textContent = title;
+  byId("securityConfirmNote").textContent = description;
+  confirmSecurity.returnValue = "cancel";
+  confirmSecurity.addEventListener("close", () => {
+    if (confirmSecurity.returnValue === "confirm" && security.open) action();
+  }, { once: true });
+  confirmSecurity.showModal();
+}
+
+let operation = 0;
+async function securityAction(label, action) {
+  const ticket = ++operation;
+  const controls = security.querySelectorAll("button:not(#closeSecurity)");
+  controls.forEach(button => { button.disabled = true; });
+  setStatus(securityStatus, label, "loading");
+  try {
+    const done = await action(ticket);
+    if (ticket === operation) setStatus(securityStatus, done || "", "success");
+  } catch (error) {
+    if (ticket !== operation) return;
+    if (error.status === 401) handleAdminError(error, securityStatus);
+    else setStatus(securityStatus, failure(error), "error");
+  } finally {
+    if (ticket === operation) controls.forEach(button => { button.disabled = false; });
+  }
+}
+
+async function showKeys(ticket) {
+  const keys = await passkeys.list();
+  if (ticket !== operation) return;
+  keyList.replaceChildren();
+  for (const key of keys) {
+    const row = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = key.friendly_name || "通行密钥";
+    if (key.created_at) label.textContent += " · " + formatBeijingTime(key.created_at);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "text-action";
+    remove.dataset.removePasskey = key.id;
+    remove.textContent = "移除";
+    remove.setAttribute("aria-label", "移除" + label.textContent);
+    remove.addEventListener("click", () => confirmAction("移除通行密钥？",
+      label.textContent + " 将无法再登录此账号。设备上保存的密钥需要在系统设置中单独删除。",
+      () => securityAction("正在移除…", async id => {
+        await passkeys.remove(key.id);
+        await showKeys(id);
+        byId("registerPasskey").focus();
+        return "通行密钥已移除。";
+      })));
+    row.append(label, remove);
+    keyList.append(row);
+  }
+  if (!keys.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "尚未添加通行密钥。";
+    keyList.append(empty);
+  }
+}
+
+securityButton.addEventListener("click", () => {
+  updateTrust();
+  keyList.replaceChildren();
+  security.showModal();
+  securityAction("正在读取通行密钥…", showKeys);
+});
+byId("closeSecurity").addEventListener("click", () => security.close());
+security.addEventListener("close", () => {
+  operation++;
+  keyList.replaceChildren();
+  security.querySelectorAll("button").forEach(button => { button.disabled = false; });
+});
+byId("forgetDevice").addEventListener("click", () => securityAction("正在取消信任…", async () => {
+  await auth.forgetDevice();
+  updateTrust();
+  return "已取消信任。关闭此标签页后需重新登录。";
+}));
+byId("registerPasskey").addEventListener("click", () => securityAction("请在系统窗口中确认身份。", async id => {
+  await passkeys.register();
+  await showKeys(id);
+  return "通行密钥已添加。下次可直接选择通行密钥登录。";
+}));
+byId("signOutAll").addEventListener("click", () => confirmAction("退出所有设备？",
+  "已登录的设备将无法续期，现有访问权限可能保留到当前令牌到期。已绑定的通行密钥会保留。",
+  () => securityAction("正在退出…", () => logout(true))));
 
 adminTabs.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-tab]");
@@ -147,7 +376,28 @@ websiteDateNewer.addEventListener("click", () => {
 });
 websiteDateOlder.addEventListener("click", () => loadOlderWebsitePage());
 
-async function openDashboard(session) {
+async function openDashboard(session, remember = false) {
+  const generation = auth.generation;
+  securityButton.disabled = true;
+  setStatus(sessionStatus, "", "");
+  setStatus(loginStatus, "正在确认管理权限…", "loading");
+  await loadWebsitePage({ reset: true });
+  if (generation !== auth.generation) return;
+  if (!logStates.website.loaded) {
+    // 身份验证成功仍需确认后台权限，网络错误不能视作授权。
+    await auth.clearSession();
+    showLogin("暂时无法确认管理权限，请稍后重新登录。", "error");
+    return;
+  }
+  if (remember) {
+    try { await auth.trustDevice(); }
+    catch (error) {
+      if (generation !== auth.generation) return;
+      setStatus(sessionStatus, failure(error), "error");
+    }
+  }
+  if (generation !== auth.generation) return;
+  securityButton.disabled = false;
   loginForm.reset();
   displayPassword(false);
   loginPanel.hidden = true;
@@ -155,10 +405,16 @@ async function openDashboard(session) {
   sessionEmail.textContent = session.user.email || "管理员";
   activateTab("website", { load: false });
   document.querySelector("#dashboardTitle").focus();
-  await loadWebsitePage({ reset: true });
 }
 
 function showLogin(message = "", state = "success") {
+  if (confirmSecurity.open) confirmSecurity.close("cancel");
+  if (security.open) security.close();
+  securityButton.disabled = true;
+  keyList.replaceChildren();
+  showForm(loginForm);
+  trust.checked = false;
+  password.value = "";
   if (withdrawDialog.open) withdrawDialog.close("cancel");
   dashboard.hidden = true;
   loginPanel.hidden = false;

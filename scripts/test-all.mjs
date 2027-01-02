@@ -16,6 +16,9 @@ const suites = [
   'site', // imports test-portal-data.mjs and test-home.mjs (including check-shard-style.mjs)
   'messages',
   'admin-logs',
+  'admin-passkeys',
+  'admin-trust',
+  'admin-recovery',
   'android-download',
   'android-updates',
   'archive-backfill',

@@ -64,15 +64,15 @@ html.shard-live .sign-in-cover span {
   letter-spacing: -.015em;
   text-transform: uppercase;
 }
-html.shard-live #loginForm {
+html.shard-live .access-form {
   align-self: center;
-  padding: 50px clamp(36px, 5vw, 76px) 24px clamp(22px, 2.7vw, 42px);
+  padding: 34px clamp(36px, 5vw, 76px) 14px clamp(22px, 2.7vw, 42px);
   min-width: 0;
 }
-html.shard-live #loginTitle { margin-bottom: clamp(28px, 3vw, 42px); }
-html.shard-live #loginForm .sd-field + .sd-field { margin-top: 22px; }
-html.shard-live #loginForm .sd-input { height: 54px; }
-html.shard-live #loginForm .sd-input[aria-invalid="true"] { border-left-color: var(--blade); }
+html.shard-live #loginTitle { margin-bottom: clamp(18px, 2.3vw, 30px); }
+html.shard-live .access-form .sd-field + .sd-field { margin-top: 16px; }
+html.shard-live .access-form .sd-input { height: 54px; }
+html.shard-live .access-form .sd-input[aria-invalid="true"] { border-left-color: var(--blade); }
 html.shard-live .password-input { position: relative; grid-column: 1 / -1; }
 html.shard-live #loginPassword { padding-right: 56px; }
 html.shard-live #loginPassword::-ms-reveal { display: none; }
@@ -93,20 +93,97 @@ html.shard-live #passwordToggle {
 html.shard-live #passwordToggle:hover { background: var(--bg); }
 html.shard-live #passwordToggle:focus-visible { outline-offset: -4px; }
 html.shard-live #passwordToggle[aria-pressed="false"] .eye-slash { display: none; }
-html.shard-live #loginSubmit {
-  margin-top: 32px;
+html.shard-live .access-form [type="submit"] {
+  margin-top: 12px;
   width: 100%;
   min-height: 56px;
   font-size: 17px;
   justify-content: space-between;
   box-shadow: inset 7px 0 0 var(--blade);
 }
-html.shard-live[data-theme="night"] #loginSubmit { background: var(--sh-white); color: var(--sh-klein-700); }
-html.shard-live[data-theme="night"] #loginSubmit:focus-visible { outline-color: var(--sh-klein-500); }
+html.shard-live[data-theme="night"] .access-form [type="submit"] { background: var(--sh-white); color: var(--sh-klein-700); }
+html.shard-live[data-theme="night"] .access-form [type="submit"]:focus-visible { outline-color: var(--sh-klein-500); }
 html.shard-live #loginStatus { margin-top: 14px; min-height: 24px; }
 @media (scripting: none) {
   html.shard-live #loginStatus { display: none; }
 }
+
+html.shard-live .login-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 14px;
+}
+html.shard-live .login-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--sd-text);
+  cursor: pointer;
+}
+html.shard-live #trustDevice {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--sh-klein-500);
+  margin: 0;
+  cursor: pointer;
+}
+html.shard-live .text-action {
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+  font: 700 14px/1.45 var(--font-cn);
+  background: transparent;
+  border: 0;
+  color: var(--fg);
+  cursor: pointer;
+}
+html.shard-live .text-action:hover { text-decoration: underline; text-underline-offset: 4px; }
+html.shard-live #passkeyLogin {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 12px;
+  gap: 10px;
+  padding-inline: 8px;
+  color: var(--fg);
+  font-size: 15px;
+}
+html.shard-live #passkeyLogin:hover { color: var(--sh-white); }
+html.shard-live .access-hint {
+  margin: 20px 0 28px;
+  font-size: 15px;
+  color: var(--muted);
+}
+html.shard-live .access-form:not(#loginForm) [type="submit"] { margin-top: 26px; }
+html.shard-live .access-form:not(#loginForm) .admin-status:not(:empty) { margin: 16px 0 6px; }
+html.shard-live .access-form > .text-action { margin-top: 8px; }
+html.shard-live #sessionStatus:not(:empty) { margin: 0 0 24px; }
+html.shard-live #securityDialog { width: min(540px, 100% - 32px); max-height: calc(100dvh - 48px); }
+html.shard-live #securityDialog header, html.shard-live #passkeyList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+html.shard-live #securityDialog :is(h2, h3) { margin: 0; }
+html.shard-live #securityDialog section {
+  padding-block: 18px;
+  border-bottom: 1px solid var(--sd-line);
+}
+html.shard-live #securityDialog section p, html.shard-live #passkeyList {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+html.shard-live #securityDialog section > button { margin-top: 14px; }
+html.shard-live #passkeyList { list-style: none; padding: 0; }
+html.shard-live #passkeyList li { overflow-wrap: anywhere; color: var(--sd-text); }
+html.shard-live #securityDialog #securityStatus:not(:empty) { margin: 16px 0 6px; }
+html.shard-live[data-theme="day"] :is(#signOutAll, [data-remove-passkey]) { color: var(--blade); }
 
 /* 工作区 */
 html.shard-live .console-head, html.shard-live .session-actions,
@@ -117,7 +194,7 @@ html.shard-live .records article > header {
   gap: 16px;
 }
 html.shard-live .console-head { margin-bottom: 34px; align-items: end; }
-html.shard-live .session-actions { color: var(--muted); font-size: 14px; min-width: 0; }
+html.shard-live .session-actions { flex-wrap: wrap; justify-content: end; color: var(--muted); font-size: 14px; min-width: 0; }
 html.shard-live #sessionEmail { overflow-wrap: anywhere; }
 html.shard-live .session-actions button, html.shard-live .records .sd-tag { flex: none; }
 html.shard-live #adminTabs, html.shard-live #filterBar, html.shard-live #websiteDateNav,
@@ -210,7 +287,7 @@ html.shard-live .records .sd-field > span {
   font: inherit;
   justify-self: start;
 }
-html.shard-live .admin-card-actions, html.shard-live #withdrawDialog form {
+html.shard-live .admin-card-actions, html.shard-live dialog form {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
@@ -219,7 +296,7 @@ html.shard-live .admin-card-actions, html.shard-live #withdrawDialog form {
 html.shard-live .admin-card-actions [data-action="approve"] { margin-left: auto; }
 html.shard-live .card-status:not(:empty) { margin-top: 12px; }
 html.shard-live .more { display: flex; margin: 24px auto; }
-html.shard-live #withdrawDialog {
+html.shard-live dialog {
   width: min(440px, 100% - 32px);
   padding: clamp(22px, 4vw, 36px);
   border: 0;
@@ -227,8 +304,8 @@ html.shard-live #withdrawDialog {
   color: var(--sd-text);
   background: var(--sd-panel);
 }
-html.shard-live #withdrawDialog form { justify-content: end; }
-html.shard-live #withdrawDialog::backdrop { background: color-mix(in srgb, var(--sh-ink) 62%, transparent); }
+html.shard-live dialog form { justify-content: end; }
+html.shard-live dialog::backdrop { background: color-mix(in srgb, var(--sh-ink) 62%, transparent); }
 
 @media (max-width: 960px) {
   html.shard-live #websiteDateButtons { order: 1; flex-basis: 100%; justify-content: start; }
@@ -242,11 +319,16 @@ html.shard-live #withdrawDialog::backdrop { background: color-mix(in srgb, var(-
     clip-path: polygon(0 0, 100% 0, 100% 90%, 0 100%);
   }
   html.shard-live .sign-in-cover span { font-size: clamp(24px, 7vw, 36px); padding-bottom: .52em; }
-  html.shard-live #loginForm { padding: 22px clamp(20px, 6vw, 32px) 10px; }
+  html.shard-live .access-form { padding: 22px clamp(20px, 6vw, 32px) 10px; }
   html.shard-live #loginTitle { margin-bottom: 20px; font-size: 32px; }
-  html.shard-live #loginForm .sd-eyebrow { font-size: 13px; margin-bottom: 8px; }
-  html.shard-live #loginForm .sd-field + .sd-field { margin-top: 14px; }
-  html.shard-live #loginSubmit { margin-top: 22px; min-height: 52px; }
+  html.shard-live .access-form .sd-eyebrow { font-size: 13px; margin-bottom: 8px; }
+  html.shard-live .access-form .sd-field + .sd-field { margin-top: 14px; }
+  html.shard-live .access-form [type="submit"] { margin-top: 6px; min-height: 48px; }
+  html.shard-live .login-options { margin-top: 4px; font-size: 13px; }
+  html.shard-live .login-options button { font-size: 13px; }
+  html.shard-live #passkeyLogin { min-height: 46px; margin-top: 10px; font-size: 14px; }
+  html.shard-live .session-actions { justify-content: start; gap: 10px; }
+  html.shard-live #sessionEmail { flex-basis: 100%; }
   html.shard-live #loginStatus { margin-top: 10px; }
   html.shard-live .console-head {
     display: grid;
@@ -264,8 +346,21 @@ html.shard-live #withdrawDialog::backdrop { background: color-mix(in srgb, var(-
   html.shard-live .admin-card-actions .sd-chip:nth-child(n+3) { grid-column: span 2; margin: 0; font-size: 13px; padding-inline: 2px; }
 }
 @media (max-width: 740px) and (max-height: 700px) {
-  html.shard-live .sign-in-cover { min-height: 90px; }
+  html.shard-live .sign-in-cover { min-height: 76px; }
+  html.shard-live .access-form .sd-input { height: 48px; }
+  html.shard-live #passwordToggle { top: 2px; }
+  html.shard-live .access-form { padding-top: 14px; }
   html.shard-live .sign-in-cover img { object-position: 50% 12%; }
   html.shard-live .sign-in-cover span { display: none; }
   html.shard-live .sd-page { padding-top: var(--sd-top-h); }
+}
+@media (max-width: 740px) and (max-height: 610px) {
+  html.shard-live .sign-in-cover { display: none; }
+  html.shard-live .access-form { padding-top: 20px; }
+  html.shard-live #loginTitle { font-size: 28px; margin-bottom: 14px; }
+  html.shard-live .access-form .sd-field + .sd-field { margin-top: 8px; }
+}
+@media (max-width: 360px) {
+  html.shard-live .login-options { gap: 4px; }
+  html.shard-live .login-options label { gap: 6px; }
 }

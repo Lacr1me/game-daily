@@ -91,7 +91,7 @@ async function selfTest() {
     assert.notEqual(incomplete.status, 0);
     assert.match(incomplete.stderr, /admin[\\/]messages[\\/]index\.html/); checks++;
     await mkdir(path.join(directory, 'admin/messages'), {recursive: true});
-    const adminFiles = ['index.html', 'pages-admin.css', 'app.js', 'client.js'];
+    const adminFiles = ['index.html', 'pages-admin.css', 'app.js', 'client.js', 'recovery.js', 'passkeys.js'];
     for (const name of [...adminFiles, 'admin.css', 'private.txt']) await fixture('admin/messages/' + name, name);
     await fixture('portal.css', 'retired');
     const counters = await buildFixture({count: '1,234', count_unique: '1,111'});

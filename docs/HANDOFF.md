@@ -322,6 +322,16 @@ node scripts/serve.mjs      # 默认 http://127.0.0.1:4173/，直接读取当前
 - 留言：公开页只展示审核通过的留言，纯文本渲染，配置未完成时安全禁用表单；`message-config.js` 只放公开地址和公开密钥。`admin/` 不得出现在任何公开导航里。
 - 后台使用 `data-site-page="admin"` 和共享 SHARD 资源。专属样式 `pages-admin.css`、交互 `app.js` 和接口客户端 `client.js` 均放在 `admin/messages/`。更新时保留登录鉴权、纯文本渲染、内容安全策略、禁止索引和禁止缓存设置。使用模拟数据检查登录、审核、回复及日志界面。
 
+### 后台登录与恢复
+
+- 选择 **忘记密码** 后，请在 30 分钟内用原浏览器的同一用户配置打开最新邮件链接。新标签页和原页共用 IndexedDB 中的临时 PKCE 校验串。核实管理员权限后，15 分钟内设置新密码。恢复会话只存内存，刷新后需重新申请。当前未配置自定义 SMTP，[默认邮件服务](https://supabase.com/docs/guides/auth/auth-smtp)仅投递到项目团队成员邮箱，项目认证邮件合计每小时最多 2 封。申请成功不代表已送达。
+- 默认仅当前标签页保留登录。仅在私人电脑勾选 **信任此设备 30 天**，浏览器会在 IndexedDB 保存加密刷新令牌和不可导出的密钥，刷新不延长信任期。取消信任保留当前标签页登录，退出登录撤销当前会话。改密成功后会请求[全局退出](https://supabase.com/docs/guides/auth/signout)。服务端确认后，所有刷新令牌失效，已签发的访问令牌仍可能有效至到期。
+- 在正式域名登录后选择 **登录与安全 → 添加通行密钥**，按系统提示用 Windows Hello 验证 PIN、指纹或人脸，网站不接收这些信息。设备丢失时，移除对应[通行密钥](https://supabase.com/docs/guides/auth/passkeys)并退出所有设备。仅退出不会删除通行密钥。每次登录仍需服务端确认管理员权限。
+
+托管配置通过 Supabase 管理 API 核对 `uri_allow_list=https://springhues.com/admin/messages/?recovery=1`、`passkey_enabled=true`、`webauthn_rp_id=springhues.com`、`webauthn_rp_display_name=Springhues`、`webauthn_rp_origins=https://springhues.com`。通行密钥仍为实验功能，CLI 3.8.0 的 `supabase config diff` 会漏掉相关项。用项目公开密钥请求 `GET /auth/v1/settings` 确认 `passkeys_enabled=true`，再用 `POST /auth/v1/passkeys/authentication/options` 确认返回挑战且 `options.rpId` 为 `springhues.com`。
+
+离线回归运行 `node scripts/test-all.mjs`、`node scripts/test-admin-browser.mjs` 和 `node scripts/test-admin-access-browser.mjs`，不会发信。正式验收需管理员本人收信改密、重开浏览器验证自动登录及取消信任、退出后用 Windows Hello 登录并读取受保护日志。只记录结果，不留存密码、邮件链接或令牌。
+
 ---
 
 ## 10. Android 官网下载与其他镜像
